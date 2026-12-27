@@ -820,10 +820,40 @@ function Atender-Pedido($Stream, $Pedido) {
     }
 
     if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/creditos') {
-        $pct = $null
-        $arqCred = Join-Path $Pasta 'creditos.txt'
-        if (Test-Path $arqCred) { try { $pct = [int](Get-Content $arqCred -Raw).Trim() } catch {} }
-        Enviar-Json $stream 200 @{ percentual = $pct }
+        # Creditos das IAs: sem API publica verificavel de uso no plano
+        # pessoal, os valores sao manuais/estimados em creditos.json
+        # (arquivo local, fora do GitHub e fora do auto-update):
+        # {"mucia":{"percentual":0,"fonte":"manual","atualizado":"2026-12-27"},
+        #  "gemini":{"percentual":null,"fonte":"manual/estimado"},
+        #  "claude":{"percentual":null,"fonte":"manual/estimado"}}
+        # Compatibilidade: creditos.txt antigo alimenta so a Mucia.
+        $ias = @{
+            mucia  = @{ percentual = $null; fonte = 'manual'; atualizado = $null }
+            gemini = @{ percentual = $null; fonte = 'manual/estimado'; atualizado = $null }
+            claude = @{ percentual = $null; fonte = 'manual/estimado'; atualizado = $null }
+        }
+        $arqJson = Join-Path $Pasta 'creditos.json'
+        if (Test-Path $arqJson) {
+            try {
+                $dados = Get-Content $arqJson -Raw | ConvertFrom-Json
+                foreach ($nome in @('mucia','gemini','claude')) {
+                    $item = $dados.$nome
+                    if ($item) {
+                        if ($null -ne $item.percentual) { $ias[$nome].percentual = [int]$item.percentual }
+                        if ($item.fonte) { $ias[$nome].fonte = [string]$item.fonte }
+                        if ($item.atualizado) { $ias[$nome].atualizado = [string]$item.atualizado }
+                    }
+                }
+            } catch {}
+        }
+        if ($null -eq $ias.mucia.percentual) {
+            $arqCred = Join-Path $Pasta 'creditos.txt'
+            if (Test-Path $arqCred) { try { $ias.mucia.percentual = [int](Get-Content $arqCred -Raw).Trim() } catch {} }
+        }
+        Enviar-Json $stream 200 @{
+            percentual = $ias.mucia.percentual
+            mucia = $ias.mucia; gemini = $ias.gemini; claude = $ias.claude
+        }
         return
     }
     if ($Pedido.Metodo -eq 'POST' -and $caminho -eq '/api/voz') {

@@ -130,7 +130,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b0f14;col
  <div class="ctrl"><button id="btnAnterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button><button id="btnPlay"><svg viewBox="0 0 24 24"><path id="iconePlay" d="M7 4l13 8-13 8z"/></svg></button><button id="btnProxima"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button></div></div></div>
 </div>
 <div id="inicial">
- <div id="dock"><div style="font-size:10px;letter-spacing:1px;opacity:.55">v9.46 alpha</div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M12 3l9 8h-3v9h-4v-6H10v6H6v-9H3z"/></svg></div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M4 7h3l2-2h6l2 2h3v12H4z"/><circle cx="12" cy="13" r="3.4" fill="#0b0f14"/></svg></div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M9 18V6l10-2v11.5"/><circle cx="6.5" cy="18" r="2.8"/><circle cx="16.5" cy="15.5" r="2.8"/></svg></div><div><button class="dockBtn" id="btnCentral" style="font-size:15px;font-weight:700;letter-spacing:1px">PC</button></div><div><button class="dockBtn" id="btnTelas" style="font-size:15px;font-weight:700;letter-spacing:1px">Telas</button></div></div>
+ <div id="dock"><div style="font-size:10px;letter-spacing:1px;opacity:.55">v9.47 alpha</div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M12 3l9 8h-3v9h-4v-6H10v6H6v-9H3z"/></svg></div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M4 7h3l2-2h6l2 2h3v12H4z"/><circle cx="12" cy="13" r="3.4" fill="#0b0f14"/></svg></div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M9 18V6l10-2v11.5"/><circle cx="6.5" cy="18" r="2.8"/><circle cx="16.5" cy="15.5" r="2.8"/></svg></div><div><button class="dockBtn" id="btnCentral" style="font-size:15px;font-weight:700;letter-spacing:1px">PC</button></div><div><button class="dockBtn" id="btnTelas" style="font-size:15px;font-weight:700;letter-spacing:1px">Telas</button></div></div>
  <div id="topo"><div id="saudacao">Boa noite, Uéslei</div><div id="topoDir"><span id="climaTopoIni">--°</span>&nbsp;&nbsp;<span id="horaTopoIni">--:--</span></div></div>
  <div class="grade">
   <div class="col" style="-webkit-flex:1.2;flex:1.2">
@@ -323,7 +323,7 @@ var TELAS=[
  {id:'mapa',nome:'Mapa GTA 6',sub:'Leonida interativo',loop:true},
  {id:'agenda',nome:'Agenda',sub:'calendário + compromissos',loop:true},
  {id:'voz',nome:'Assistente',sub:'v1 · toque pra falar',loop:false},
- {id:'mucia',nome:'Mucia',sub:'créditos da semana',loop:true}
+ {id:'mucia',nome:'Créditos IAs',sub:'Mucia · Gemini · Claude',loop:true}
 ];
 var telaAtual='descanso', loopIdx=0;
 function madrugada(){var h=new Date().getHours();return h>=0&&h<6;}
@@ -380,28 +380,38 @@ function desenharMucia(){
  document.getElementById('beta').className='gamer';
  document.getElementById('betaTitulo').innerHTML='';
  document.getElementById('betaSub').textContent='';
+ var card=function(id,nome,cor,nota){
+  return '<div style="width:31%;display:inline-block;vertical-align:top;margin:0 1%"><div style="font-size:34px;font-weight:800;color:'+cor+'">'+nome+'</div>'+
+  '<div class="gGauge" style="width:210px;height:210px;margin:12px auto;border:8px solid '+cor+';padding-top:52px"><div class="v" id="gCred'+id+'">--%</div><div class="l" style="color:'+cor+'">USO</div></div>'+
+  '<div class="seg" id="segCredWrap'+id+'"></div><div style="font-size:21px;opacity:.85;margin-top:10px" id="notaCred'+id+'">'+nota+'</div></div>';
+ };
  document.getElementById('betaGrade').innerHTML=
-  '<div style="width:100%;text-align:center"><div class="gTitulo">MUCIA</div><div class="gLinha" style="margin-left:auto;margin-right:auto"></div>'+
-  '<div class="gGauge" style="margin:10px auto;border:8px solid #ff00c8"><div class="v" id="gCred">--%</div><div class="l" style="color:#ff00c8">CRÉDITOS</div></div>'+
-  '<div class="seg" id="segCredWrap"></div>'+
-  '<div class="gFaixa"><span>70% = só essencial</span><span>85% = só postar pronto</span></div></div>';
- var h='';for(var i=0;i<24;i++)h+='<i id="segCred'+i+'"></i>';
- document.getElementById('segCredWrap').innerHTML=h;
+  '<div style="width:100%;text-align:center"><div class="gTitulo">CRÉDITOS IAs</div><div class="gLinha" style="margin-left:auto;margin-right:auto"></div>'+
+  card('Mucia','MUCIA','#ff00c8','semana · manual')+card('Gemini','GEMINI','#00f0ff','manual / estimado')+card('Claude','CLAUDE','#ff9a3c','manual / estimado')+
+  '<div class="gFaixa"><span>70% = só essencial</span><span>85% = só postar pronto</span></div>'+
+  '<div style="font-size:20px;opacity:.7;margin-top:8px">sem leitura automática verificável = valor manual em creditos.json</div></div>';
+ ['Mucia','Gemini','Claude'].forEach(function(id){var s='';for(var i=0;i<24;i++)s+='<i id="segCred'+id+i+'"></i>';document.getElementById('segCredWrap'+id).innerHTML=s;});
  atualizarMucia();
+}
+function pintarCredito(id,dados,cor){
+ var p=dados?dados.percentual:null;
+ var el=document.getElementById('gCred'+id); if(el)el.textContent=(p==null?'--':p)+'%';
+ var nota=document.getElementById('notaCred'+id);
+ if(nota)nota.textContent=((dados&&dados.fonte)?dados.fonte:'manual')+((dados&&dados.atualizado)?' · '+dados.atualizado:' · sem leitura');
+ var usados=Math.round((p||0)/100*24);
+ for(var i=0;i<24;i++){var s=document.getElementById('segCred'+id+i);if(s)s.style.background=i<usados?(p>=85?'#ff3355':(p>=70?'#ffd400':cor)):'#323250';}
 }
 function atualizarMucia(){
  if(telaAtual!=='mucia')return;
  var x=new XMLHttpRequest();x.open('GET','api/creditos',true);
  x.onreadystatechange=function(){if(x.readyState===4){try{var r=JSON.parse(x.responseText);
-  var p=r.percentual;
-  document.getElementById('gCred').textContent=(p==null?'--':p)+'%';
-  var usados=Math.round((p||0)/100*24);
-  for(var i=0;i<24;i++){var s=document.getElementById('segCred'+i);if(s)s.style.background=i<usados?(p>=85?'#ff3355':(p>=70?'#ffd400':'#ff00c8')):'#323250';}
+  pintarCredito('Mucia',r.mucia||{percentual:r.percentual,fonte:'manual'},'#ff00c8');
+  pintarCredito('Gemini',r.gemini,'#00f0ff');
+  pintarCredito('Claude',r.claude,'#ff9a3c');
  }catch(e){}}};
  x.send();
 }
 setInterval(atualizarMucia,30000);
-
 
 function telaGenerica(titulo,html){
  document.getElementById('beta').className='gamer';
