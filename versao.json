@@ -1,9 +1,10 @@
 {
-  "versao": "9.45",
+  "versao": "9.46",
   "arquivos": [
     "descanso.html",
     "configurar.html",
     "servidor.ps1",
-    "atualizar.ps1"
+    "atualizar.ps1",
+    "limpar-loops.ps1"
   ]
 }

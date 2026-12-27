@@ -32,6 +32,7 @@ $ExtensoesPermitidas = @('.html', '.htm', '.js', '.css', '.json',
 $script:CacheQuando = [DateTime]::MinValue
 $script:CacheEstado = $null
 $script:WinRtPronto = $false
+$script:UltimaFaixa = $null
 $script:AsTaskGeneric = $null
 
 # ---------------------------------------------------------------------------
@@ -108,13 +109,29 @@ function Faixa-ViaWinRt {
         $artista = [string]$props.Artist
         if (-not $artista) { $artista = [string]$props.AlbumArtist }
         $musica = [string]$props.Title
-        if (-not $musica) { $musica = 'Spotify' }
+        # Progresso SMTC: posicao corrigida pelo tempo desde a leitura.
+        $posicao = $null; $duracao = $null
+        try {
+            $tempo = $sessao.GetTimelineProperties()
+            if ($null -ne $tempo -and $tempo.EndTime.TotalSeconds -gt 0) {
+                $duracao = [int][math]::Round($tempo.EndTime.TotalSeconds)
+                $pos = $tempo.Position.TotalSeconds
+                if ($status -eq 4) {
+                    $pos += ([DateTimeOffset]::Now - $tempo.LastUpdatedTime).TotalSeconds
+                }
+                if ($pos -lt 0) { $pos = 0 }
+                if ($pos -gt $duracao) { $pos = $duracao }
+                $posicao = [int][math]::Round($pos)
+            }
+        } catch {}
         return @{
             aberto  = $true
             tocando = ($status -eq 4)
             musica  = $musica
             artista = $artista
             capa    = (Capa-ViaWinRt $props)
+            posicao = $posicao
+            duracao = $duracao
         }
     } catch {
         return $null
@@ -140,6 +157,7 @@ function Estado-Musica {
     $fechado = @{
         aberto = $false; tocando = $false
         musica = ''; artista = ''; capa = ''
+        posicao = $null; duracao = $null
     }
 
     $agora = Get-Date
@@ -150,6 +168,7 @@ function Estado-Musica {
 
     $processos = @(Get-Process -Name Spotify -ErrorAction SilentlyContinue)
     if ($processos.Count -eq 0) {
+        $script:UltimaFaixa = $null
         $estado = $fechado
     } else {
         $estado = Faixa-ViaWinRt
@@ -166,21 +185,46 @@ function Estado-Musica {
             if ($titulo -in @('', 'Spotify', 'Spotify Premium', 'Spotify Free')) {
                 $estado = @{
                     aberto = $true; tocando = $false
-                    musica = 'Pausado'; artista = 'Spotify'; capa = ''
+                    musica = ''; artista = ''; capa = ''; posicao = $null; duracao = $null
                 }
             } elseif ($titulo -match '^(.*?) - (.+)$') {
                 $estado = @{
                     aberto = $true; tocando = $true
                     musica = $Matches[2].Trim()
                     artista = $Matches[1].Trim()
-                    capa = ''
+                    capa = ''; posicao = $null; duracao = $null
                 }
             } else {
                 $estado = @{
                     aberto = $true; tocando = $true
-                    musica = $titulo; artista = 'Spotify'; capa = ''
+                    musica = $titulo; artista = ''; capa = ''; posicao = $null; duracao = $null
                 }
             }
+        }
+    }
+
+    # Pausado nao perde a faixa: titulo vazio/generico nunca sobrescreve
+    # a ultima faixa valida (musica, artista, capa, progresso).
+    if ($estado.aberto) {
+        $valida = $estado.musica -and $estado.musica -notin @('Spotify','Spotify Premium','Spotify Free','Pausado')
+        if ($valida) {
+            if (-not $estado.capa -and $script:UltimaFaixa -and
+                $script:UltimaFaixa.musica -eq $estado.musica) {
+                $estado.capa = $script:UltimaFaixa.capa
+            }
+            $script:UltimaFaixa = @{
+                musica = $estado.musica; artista = $estado.artista
+                capa = $estado.capa; posicao = $estado.posicao
+                duracao = $estado.duracao
+            }
+        } elseif ($script:UltimaFaixa) {
+            $estado.musica = $script:UltimaFaixa.musica
+            $estado.artista = $script:UltimaFaixa.artista
+            $estado.capa = $script:UltimaFaixa.capa
+            if ($null -eq $estado.posicao) { $estado.posicao = $script:UltimaFaixa.posicao }
+            if ($null -eq $estado.duracao) { $estado.duracao = $script:UltimaFaixa.duracao }
+        } else {
+            $estado.musica = 'Spotify'
         }
     }
 
@@ -202,7 +246,11 @@ function Comando-ViaWinRt([string]$Comando) {
         }
         if ($null -eq $sessao) { return $false }
         $operacao = $null
-        if ($Comando -eq 'play') { $operacao = $sessao.TryTogglePlayPauseAsync() }
+        if ($Comando -eq 'play') {
+            $statusAtual = [int]$sessao.GetPlaybackInfo().PlaybackStatus
+            if ($statusAtual -eq 4) { $operacao = $sessao.TryPauseAsync() }
+            else { $operacao = $sessao.TryPlayAsync() }
+        }
         elseif ($Comando -eq 'proxima') { $operacao = $sessao.TrySkipNextAsync() }
         elseif ($Comando -eq 'anterior') { $operacao = $sessao.TrySkipPreviousAsync() }
         else { return $false }
@@ -296,6 +344,7 @@ public static class VolumeDoSpotify {
         uint totalDispositivos;
         dispositivos.GetCount(out totalDispositivos);
         bool mexeu = false;
+        float alvo = 0f; bool alvoDefinido = false;
         for (uint d = 0; d < totalDispositivos; d++) {
             IMMDevice dispositivo;
             if (dispositivos.Item(d, out dispositivo) != 0) continue;
@@ -322,10 +371,16 @@ public static class VolumeDoSpotify {
                 if (volume == null) continue;
                 float atual;
                 if (volume.GetMasterVolume(out atual) != 0) continue;
-                float novoVol = atual + delta;
-                if (novoVol < 0f) novoVol = 0f;
-                if (novoVol > 1f) novoVol = 1f;
-                if (volume.SetMasterVolume(novoVol, IntPtr.Zero) == 0) mexeu = true;
+                // Mesmo alvo em TODAS as sessoes/saidas: delta por sessao
+                // fazia cada saida divergir (volume bugado).
+                if (!alvoDefinido) {
+                    alvo = atual + delta;
+                    if (alvo < 0f) alvo = 0f;
+                    if (alvo > 1f) alvo = 1f;
+                    alvoDefinido = true;
+                }
+                volume.SetMute(false, IntPtr.Zero);
+                if (volume.SetMasterVolume(alvo, IntPtr.Zero) == 0) mexeu = true;
             }
         }
         return mexeu;

@@ -228,16 +228,35 @@ function Sincronizar-Fotos {
     }
 }
 
-# So um loop do atualizador por vez. Cada inicio do servidor disparava
-# um loop novo e eles se acumulavam, podendo brigar na atualizacao.
+# So um loop do atualizador por vez. Correcao dos loops duplicados:
+# 1) mutex nomeado Global + WaitOne(0) de verdade (so criar nao basta
+#    entre sessoes/processos diferentes);
+# 2) encerra loops antigos cuja linha de comando contem atualizar.ps1
+#    e -Loop, exceto este processo, antes de assumir.
 $script:MutexLoop = $null
 if ($Loop) {
+    try {
+        Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+            Where-Object {
+                $_.ProcessId -ne $PID -and $_.CommandLine -and
+                $_.CommandLine -match 'atualizar\.ps1' -and
+                $_.CommandLine -match '-Loop'
+            } | ForEach-Object {
+                Registrar-Log ('encerrando loop duplicado do atualizador, processo ' + $_.ProcessId)
+                Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+            }
+    } catch {}
     $criouMutex = $false
     try {
         $script:MutexLoop = New-Object System.Threading.Mutex(
-            $false, 'MonitorzinhoAtualizador', [ref]$criouMutex)
-    } catch {}
-    if (-not $criouMutex) { return }
+            $false, 'Global\MonitorzinhoAtualizador', [ref]$criouMutex)
+        if (-not $script:MutexLoop.WaitOne(0)) { return }
+    } catch [System.Threading.AbandonedMutexException] {
+        # Dono anterior morreu segurando o mutex: assumimos daqui.
+        $criouMutex = $true
+    } catch {
+        if (-not $criouMutex) { return }
+    }
 }
 
 Conferir-Atualizacao
