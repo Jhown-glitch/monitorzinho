@@ -21,6 +21,11 @@ namespace Bastidor.Agente.Streamer;
 ///   (só entram as que respondem volume+mudo) e depois acompanha os
 ///   eventos do OBS, avisando o app com "streamer.estado" — com uma
 ///   coalescência simples para rajada de volume não virar enxurrada.
+///   Como o OBS pode aceitar o WebSocket antes de terminar de carregar
+///   cenas/fontes ao reabrir, a carga é repetida com espaçamento se o
+///   mixer vier vazio, há conferência periódica leve enquanto
+///   conectado e o pedido "streamer.estado" do app recarrega do OBS
+///   antes de responder (nunca só repete um retrato velho/vazio).
 /// - Comandos do app: trocar de cena, volume/mudo de fonte e
 ///   iniciar/parar live e gravação. Erro volta em português simples.
 ///
@@ -43,6 +48,21 @@ internal sealed class ModuloObs : IDisposable
 
     /// <summary>Mesmo com mudança contínua, avisa pelo menos neste ritmo.</summary>
     private static readonly TimeSpan AvisoMaximo = TimeSpan.FromMilliseconds(800);
+
+    /// <summary>Conferência leve periódica enquanto o OBS está conectado.</summary>
+    private static readonly TimeSpan ConferenciaPeriodica = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// Espaçamentos para repetir a carga quando o mixer vem vazio logo
+    /// após (re)conectar: o OBS reaberto pode responder ao WebSocket
+    /// antes de as fontes existirem de verdade.
+    /// </summary>
+    private static readonly TimeSpan[] EsperasRecargaMixer =
+    {
+        TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3),
+        TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(8),
+        TimeSpan.FromSeconds(12),
+    };
 
     /// <summary>Uma fonte de áudio do OBS, como o app enxerga.</summary>
     private sealed class Fonte
@@ -86,6 +106,16 @@ internal sealed class ModuloObs : IDisposable
     private ClientWebSocket? _socket;
     private CancellationToken _tokenConexao;
     private CancellationTokenSource? _cicloAtual;
+
+    // Recarga completa do estado: uma de cada vez (semáforo), com
+    // coalescência de pedidos simultâneos do app e geração da conexão
+    // para resultado de uma conexão antiga nunca sobrescrever a nova.
+    private readonly SemaphoreSlim _cadeadoRecarga = new(1, 1);
+    private Task? _recargaEmAndamento;
+    private readonly object _cadeadoRecargaEmAndamento = new();
+    private DateTime _ultimaRecarga = DateTime.MinValue;
+    private int _geracaoConexao;
+    private int _recargasVaziasSeguidas;
 
     // Coalescência do aviso ao app + última assinatura enviada, para
     // não transmitir o mesmo estado duas vezes (ex.: reconexão rápida
@@ -140,6 +170,46 @@ internal sealed class ModuloObs : IDisposable
                 ["erro"] = TextoOuNulo(_erro),
             };
         }
+    }
+
+    /// <summary>
+    /// Estado para responder ao pedido "streamer.estado" do app (abrir
+    /// o app/aba, botão verificar): recarrega tudo do OBS antes de
+    /// devolver o retrato, em vez de repetir o que estava guardado —
+    /// que podia ser um mixer vazio de uma reconexão apressada.
+    /// Pedidos simultâneos dividem a mesma recarga e pedidos colados
+    /// (menos de 1s da última) reaproveitam o retrato fresquinho.
+    /// OBS desconectado: devolve o estado atual, sem esperar.
+    /// </summary>
+    public async Task<JsonObject> EstadoAtualRecarregandoAsync()
+    {
+        Task recarga;
+        lock (_cadeadoRecargaEmAndamento)
+        {
+            if (_recargaEmAndamento is { IsCompleted: false } emAndamento)
+            {
+                recarga = emAndamento;
+            }
+            else if (DateTime.Now - _ultimaRecarga < TimeSpan.FromSeconds(1)
+                     || !_conectado)
+            {
+                return EstadoAtual();
+            }
+            else
+            {
+                recarga = RecarregarComCoalescenciaAsync();
+                _recargaEmAndamento = recarga;
+            }
+        }
+        try { await recarga; }
+        catch { /* recarga já registrou; responde com o melhor retrato */ }
+        return EstadoAtual();
+    }
+
+    private async Task RecarregarComCoalescenciaAsync()
+    {
+        await RecarregarEstadoAsync(TokenAtual(), "pedido do app");
+        lock (_cadeadoRecargaEmAndamento) _ultimaRecarga = DateTime.Now;
     }
 
     /// <summary>
@@ -479,21 +549,35 @@ internal sealed class ModuloObs : IDisposable
                 _aoVivo = false;
                 _gravando = false;
                 _fontes.Clear();
+                _geracaoConexao++;
+                _recargasVaziasSeguidas = 0;
             }
             Configuracao.RegistrarLog("OBS conectado (modo Streamer no ar)");
             AvisarMudanca();
 
             var recepcao = ReceberEventosAsync(socket, ct);
-            // Se a carga inicial falhar, a recepção morre junto no
-            // finally; esta continuação só evita exceção não observada.
             _ = recepcao.ContinueWith(t => { _ = t.Exception; },
                 TaskContinuationOptions.OnlyOnFaulted);
-            await CarregarEstadoInicialAsync(ct);
-            AvisarMudanca();
 
-            // Fica aqui até o OBS fechar, a conexão cair ou forçarem
-            // reconexão/encerramento (cancelamento).
-            await recepcao;
+            // Carga inicial + repetições se o mixer vier vazio +
+            // conferência periódica, em paralelo à recepção: se o OBS
+            // fechar no meio, a recepção encerra e cancela a manutenção
+            // (antes a carga segurava o laço e o vazio ficava para sempre).
+            using var manutencaoCts =
+                CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var manutencao = ManterEstadoAsync(manutencaoCts.Token);
+            _ = manutencao.ContinueWith(t => { _ = t.Exception; },
+                TaskContinuationOptions.OnlyOnFaulted);
+            try
+            {
+                // Fica aqui até o OBS fechar, a conexão cair ou forçarem
+                // reconexão/encerramento (cancelamento).
+                await recepcao;
+            }
+            finally
+            {
+                manutencaoCts.Cancel();
+            }
             DefinirDesconectado("fechado", null);
             return EsperaNormal;
         }
@@ -569,6 +653,8 @@ internal sealed class ModuloObs : IDisposable
             _aoVivo = false;
             _gravando = false;
             _fontes.Clear();
+            _geracaoConexao++;
+            _recargasVaziasSeguidas = 0;
         }
         if (mudou)
         {
@@ -580,55 +666,175 @@ internal sealed class ModuloObs : IDisposable
     }
 
     /// <summary>
-    /// Retrato inicial logo após conectar: cenas, live, gravação e
-    /// fontes de áudio. Recusa pontual vira lista vazia/padrão; só a
-    /// queda da conexão interrompe (exceção para o laço tratar).
+    /// Manutenção do estado enquanto conectado: carga inicial completa,
+    /// repetições espaçadas enquanto o mixer vier vazio (OBS reaberto
+    /// ainda carregando as fontes) e depois conferência periódica leve
+    /// para o retrato nunca ficar velho sem evento que o corrija.
     /// </summary>
-    private async Task CarregarEstadoInicialAsync(CancellationToken ct)
+    private async Task ManterEstadoAsync(CancellationToken ct)
     {
-        var cenas = await PedirAsync("GetSceneList", null, ct);
-        if (cenas is not null)
+        try
         {
-            var nomes = NomesDeCenas(cenas["scenes"] as JsonArray);
-            lock (_cadeado)
+            var mixerPovoado = await RecarregarEstadoAsync(ct, "conexão");
+            foreach (var espera in EsperasRecargaMixer)
             {
-                _cenas.Clear();
-                _cenas.AddRange(nomes);
-                _cenaAtual = Texto(cenas, "currentProgramSceneName");
+                if (mixerPovoado) break;
+                await Task.Delay(espera, ct);
+                mixerPovoado = await RecarregarEstadoAsync(ct,
+                    "mixer vazio após conectar");
+            }
+            if (!mixerPovoado)
+            {
+                // Pode ser um OBS sem fonte de áudio mesmo: aceita o
+                // vazio, mas a conferência periódica abaixo povoa
+                // sozinha se uma fonte aparecer depois.
+                Configuracao.RegistrarLog(
+                    "mixer do OBS seguiu vazio após as repetições; " +
+                    "conferência periódica continua tentando");
+            }
+            while (!ct.IsCancellationRequested)
+            {
+                await Task.Delay(ConferenciaPeriodica, ct);
+                await RecarregarEstadoAsync(ct, "conferência periódica");
             }
         }
-
-        var live = await PedirAsync("GetStreamStatus", null, ct);
-        if (live is not null)
+        catch (OperationCanceledException)
         {
-            lock (_cadeado) _aoVivo = Booleano(live, "outputActive") ?? false;
+            // Conexão caiu/forçada ou agente encerrando: o laço decide.
         }
-
-        var gravacao = await PedirAsync("GetRecordStatus", null, ct);
-        if (gravacao is not null)
+        catch (Exception ex)
         {
-            lock (_cadeado) _gravando = Booleano(gravacao, "outputActive") ?? false;
+            Configuracao.RegistrarLog(
+                $"erro mantendo estado do OBS: {ex.Message}");
         }
+    }
 
-        var entradas = await PedirAsync("GetInputList", null, ct);
-        if (entradas?["inputs"] is JsonArray lista)
+    /// <summary>
+    /// Recarga completa do OBS: cenas, live, gravação e fontes de
+    /// áudio. Uma de cada vez (pedidos simultâneos esperam a mesma
+    /// fila); resultado de conexão antiga é descartado pela geração.
+    /// Devolve true se o mixer ficou povoado. Recusa pontual não apaga
+    /// um retrato bom: lista vazia/falha só substitui fontes existentes
+    /// depois de se repetir em recargas seguidas (aí é remoção real).
+    /// </summary>
+    private async Task<bool> RecarregarEstadoAsync(CancellationToken ct,
+        string motivo)
+    {
+        await _cadeadoRecarga.WaitAsync(ct);
+        try
         {
+            int geracao;
+            lock (_cadeado)
+            {
+                if (!_conectado) return _fontes.Count > 0;
+                geracao = _geracaoConexao;
+            }
+            bool MesmaConexao()
+            {
+                lock (_cadeado)
+                    return _conectado && _geracaoConexao == geracao;
+            }
+
+            var cenas = await PedirAsync("GetSceneList", null, ct);
+            if (cenas is not null && MesmaConexao())
+            {
+                var nomes = NomesDeCenas(cenas["scenes"] as JsonArray);
+                // Lista de cenas vazia transitória não apaga a boa.
+                if (nomes.Count > 0)
+                {
+                    lock (_cadeado)
+                    {
+                        _cenas.Clear();
+                        _cenas.AddRange(nomes);
+                        _cenaAtual = Texto(cenas, "currentProgramSceneName")
+                                     ?? _cenaAtual;
+                    }
+                }
+            }
+
+            var live = await PedirAsync("GetStreamStatus", null, ct);
+            if (live is not null && MesmaConexao())
+            {
+                lock (_cadeado)
+                    _aoVivo = Booleano(live, "outputActive") ?? _aoVivo;
+            }
+
+            var gravacao = await PedirAsync("GetRecordStatus", null, ct);
+            if (gravacao is not null && MesmaConexao())
+            {
+                lock (_cadeado)
+                    _gravando = Booleano(gravacao, "outputActive") ?? _gravando;
+            }
+
+            var entradas = await PedirAsync("GetInputList", null, ct);
             var fontes = new List<Fonte>();
-            foreach (var item in lista)
+            if (entradas?["inputs"] is JsonArray lista)
             {
-                ct.ThrowIfCancellationRequested();
-                var nome = Texto(item as JsonObject, "inputName");
-                if (nome is null) continue;
-                // Só entra quem responde volume+mudo: é assim que as
-                // fontes de áudio se separam de imagem, texto etc.
-                var fonte = await SondarFonteAsync(nome, ct);
-                if (fonte is not null) fontes.Add(fonte);
+                foreach (var item in lista)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var nome = Texto(item as JsonObject, "inputName");
+                    if (nome is null) continue;
+                    // Só entra quem responde volume+mudo: é assim que as
+                    // fontes de áudio se separam de imagem, texto etc.
+                    var fonte = await SondarFonteAsync(nome, ct);
+                    if (fonte is not null) fontes.Add(fonte);
+                }
             }
+
+            if (!MesmaConexao()) return false;
+            bool povoado;
             lock (_cadeado)
             {
-                _fontes.Clear();
-                _fontes.AddRange(fontes);
+                if (fontes.Count > 0)
+                {
+                    _fontes.Clear();
+                    _fontes.AddRange(fontes);
+                    _recargasVaziasSeguidas = 0;
+                    povoado = true;
+                }
+                else if (_fontes.Count == 0)
+                {
+                    povoado = false;
+                }
+                else if (++_recargasVaziasSeguidas >= 3)
+                {
+                    // Vazio repetido em recargas seguidas: as fontes
+                    // foram removidas de verdade; aceita o vazio.
+                    _fontes.Clear();
+                    _recargasVaziasSeguidas = 0;
+                    povoado = false;
+                }
+                else
+                {
+                    // Vazio transitório (OBS ainda carregando): mantém
+                    // o mixer bom e deixa a próxima recarga confirmar.
+                    povoado = true;
+                }
             }
+            if (!povoado)
+            {
+                Configuracao.RegistrarLog(
+                    $"recarga do OBS ({motivo}) sem fontes de áudio");
+            }
+            AvisarMudanca();
+            return povoado;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (ErroObsException ex)
+        {
+            // Conexão caiu no meio da recarga: o laço de conexão trata
+            // o estado; aqui só não deixa o mixer vazio passar calado.
+            Configuracao.RegistrarLog(
+                $"recarga do OBS ({motivo}) interrompida: {ex.Message}");
+            lock (_cadeado) return _fontes.Count > 0;
+        }
+        finally
+        {
+            _cadeadoRecarga.Release();
         }
     }
 

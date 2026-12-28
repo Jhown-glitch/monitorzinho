@@ -372,10 +372,13 @@ internal sealed class ServidorWebSocket : IDisposable
                 });
                 break;
             case "streamer.estado":
+                // Pedido do app (abrir aba/app, verificar): recarrega
+                // do OBS antes de responder, nunca só repete o retrato
+                // guardado, que podia trazer o mixer vazio.
                 await cliente.EnviarAsync(new JsonObject
                 {
                     ["tipo"] = "streamer.estado",
-                    ["dados"] = _streamer.EstadoAtual(),
+                    ["dados"] = await _streamer.EstadoAtualRecarregandoAsync(),
                 });
                 break;
             default:
@@ -429,7 +432,9 @@ internal sealed class ServidorWebSocket : IDisposable
         await cliente.EnviarAsync(new JsonObject
         {
             ["tipo"] = "streamer.estado",
-            ["dados"] = _streamer.EstadoAtual(),
+            // Retrato inicial também recarrega (com coalescência no
+            // módulo): app reaberto nunca recebe mixer velho/vazio.
+            ["dados"] = await _streamer.EstadoAtualRecarregandoAsync(),
         });
     }
 
