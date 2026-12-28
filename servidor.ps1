@@ -16,6 +16,8 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 $Pasta = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $Pasta) { $Pasta = (Get-Location).Path }
 $PastaCompleta = [System.IO.Path]::GetFullPath($Pasta)
+# Tela de clima Echo Show (v9.48): modulo separado, sem segredos.
+try { . (Join-Path $Pasta 'clima.ps1') } catch {}
 
 function Registrar-Log([string]$Mensagem) {
     # O servidor roda escondido: sem log, uma morte silenciosa nao
@@ -795,6 +797,19 @@ function Salvar-Atalhos($Dados) {
 
 function Atender-Pedido($Stream, $Pedido) {
     $caminho = [System.Uri]::UnescapeDataString($Pedido.Caminho)
+
+    if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/clima/tela') {
+        $jsonClima = $null
+        try { $jsonClima = Clima-Tela-Json } catch {}
+        if ($jsonClima) {
+            $extrasClima = ''
+            if ($script:ClimaTelaVelho) { $extrasClima = "X-Desatualizado: 1`r`n" }
+            Enviar-Resposta $Stream 200 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes([string]$jsonClima)) $extrasClima
+        } else {
+            Enviar-Json $Stream 503 @{ erro = 'sem dados' }
+        }
+        return
+    }
 
     if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/clima') {
         Enviar-Json $Stream 200 (Estado-Clima)

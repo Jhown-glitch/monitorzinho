@@ -1,10 +1,12 @@
 {
-  "versao": "9.47",
+  "versao": "9.48",
   "arquivos": [
     "descanso.html",
     "configurar.html",
     "servidor.ps1",
     "atualizar.ps1",
-    "limpar-loops.ps1"
+    "limpar-loops.ps1",
+    "clima.js",
+    "clima.ps1"
   ]
 }
