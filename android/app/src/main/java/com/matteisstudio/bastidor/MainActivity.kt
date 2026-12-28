@@ -28,7 +28,7 @@ private enum class Tela { PROCURAR, PAREAR, PRINCIPAL }
  * Atividade única do Bastidor.
  *
  * Jornada: procurar o PC na rede -> parear com PIN (uma vez) -> tela
- * principal com Deck e Spotify. Se já houver pareamento salvo, abre
+ * principal com Deck, Spotify e Streamer. Se já houver pareamento salvo, abre
  * direto na principal e reconecta sozinho.
  */
 class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
     private var nomePc by mutableStateOf("")
     private var atalhos by mutableStateOf<List<AtalhoDeck>>(emptyList())
     private var midia by mutableStateOf(EstadoMidia())
+    private var streamer by mutableStateOf(EstadoStreamer())
     private var mensagemErro by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -128,9 +129,18 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
                                 conexao = conexao,
                                 atalhos = atalhos,
                                 midia = midia,
+                                streamer = streamer,
                                 aoAcionarDeck = { cliente.acionarDeck(it) },
                                 aoComandoMidia = { cliente.comandoMidia(it) },
                                 aoVolumeMidia = { cliente.volumeMidia(it) },
+                                aoPedirEstadoStreamer = { avisarSeFalhar ->
+                                    cliente.pedirEstadoStreamer(avisarSeFalhar)
+                                },
+                                aoTrocarCena = { cliente.trocarCenaStreamer(it) },
+                                aoAudioStreamer = { fonte, volume, mudo ->
+                                    cliente.audioStreamer(fonte, volume, mudo)
+                                },
+                                aoTransmissaoStreamer = { cliente.transmissaoStreamer(it) },
                                 aoTrocarPc = { voltarParaProcurar() },
                                 aoEsquecerPareamento = { esquecerPareamento() }
                             )
@@ -201,6 +211,7 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
         prefs.limparToken()
         atalhos = emptyList()
         midia = EstadoMidia()
+        streamer = EstadoStreamer()
         voltarParaProcurar()
     }
 
@@ -220,6 +231,10 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
 
     override fun deckMudou(atalhos: List<AtalhoDeck>) {
         this.atalhos = atalhos
+    }
+
+    override fun streamerMudou(estado: EstadoStreamer) {
+        streamer = estado
     }
 
     override fun pareado(token: String) {

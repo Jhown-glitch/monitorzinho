@@ -4,16 +4,21 @@ Aplicativo Kotlin (Jetpack Compose), visual escuro com roxo, que encontra o
 PC na rede local, pareia por PIN e exibe/comanda os módulos do agente.
 Contrato com o agente: `../protocolo/PROTOCOLO.md`.
 
-## O que já tem (MVP, Partes 0–2)
+## O que já tem (MVP, Partes 0–2, e o OBS da Parte 3)
 
 1. **Procurar PC** — descoberta mDNS do serviço `_bastidor._tcp` e campo
    manual de IP como reserva.
 2. **Parear** — PIN de 6 dígitos mostrado no PC; o token recebido fica
    guardado e as próximas aberturas conectam direto.
 3. **Principal** — abas **Deck** (grade de botões de `deck.estado`, toque
-   manda `deck.acionar`) e **Spotify** (capa, música, artista, progresso,
+   manda `deck.acionar`), **Spotify** (capa, música, artista, progresso,
    play/pausar/anterior/próxima e volume, de `midia.estado` /
-   `midia.comando`).
+   `midia.comando`) e **Streamer** (controle do OBS, de
+   `streamer.estado`): situação da conexão com o OBS e ajuda para ligar o
+   servidor WebSocket dele (porta 4455) quando fechado/com erro; com o
+   OBS conectado, grade de cenas (a atual destacada em roxo), selos
+   AO VIVO/GRAVANDO, iniciar/parar live e gravação (parar pede
+   confirmação) e mixer simples (volume e mudo por fonte).
 
 Tela sempre ligada, reconexão automática com espera crescente e trava de
 rede local: o app só conecta em endereços privados/link-local.
@@ -38,6 +43,16 @@ documento do protocolo deve ser atualizado no mesmo commit do agente:
   `capa` (base64, com ou sem prefixo `data:`), `posicao` e `duracao` em
   segundos, `volume` de 0 a 100. Volume vai como
   `midia.comando` com `dados: { comando: "volume", volume: N }`.
+- **`streamer.estado`:** o agente manda no retrato inicial e quando muda;
+  o app também pede com `{ "tipo": "streamer.estado" }` (sem dados/id) ao
+  abrir a aba e no botão "Verificar de novo". `dados` com `conectado`,
+  `estado` (`ok`/`fechado`/`erro`), `cenaAtual` (ou nulo), `cenas`,
+  `aoVivo`, `gravando`, `fontes` (`{ nome, volume 0–100, mudo }`) e
+  `erro` (ou nulo). Comandos (com `id`, resposta/erro como os demais):
+  `streamer.cena` com `dados: { cena }`; `streamer.audio` com
+  `dados: { fonte, volume?, mudo? }` (só o que mudou);
+  `streamer.transmissao` com `dados: { acao }`, sendo `iniciar-live`,
+  `parar-live`, `iniciar-gravacao` ou `parar-gravacao`.
 
 ## Versões
 

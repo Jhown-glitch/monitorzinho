@@ -21,7 +21,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * o agente deve usar o mesmo).
  *
  * Fluxo: conecta, manda `ola` (com token, se já pareado), recebe o `ola`
- * do agente e os retratos de estado (`midia.estado`, `deck.estado`).
+ * do agente e os retratos de estado (`midia.estado`, `deck.estado`,
+ * `streamer.estado`).
  * Comandos levam `id` e o agente confirma com `resposta`.
  * Se cair, reconecta sozinho com espera crescente (2s, 4s, 8s... até 30s).
  */
@@ -32,6 +33,7 @@ class ClienteBastidor {
         fun conexaoMudou(estado: EstadoConexao, nomePc: String)
         fun midiaMudou(estado: EstadoMidia)
         fun deckMudou(atalhos: List<AtalhoDeck>)
+        fun streamerMudou(estado: EstadoStreamer)
         /** Pareamento deu certo; a tela guarda o token e reconecta. */
         fun pareado(token: String)
         /** Erro para mostrar ao usuário, em português simples. */
@@ -142,6 +144,45 @@ class ClienteBastidor {
         )
     }
 
+    /**
+     * Pede um retrato novo do OBS (`streamer.estado` sem dados nem id,
+     * como fechado no contrato). O agente também manda sozinho quando
+     * algo muda; isto é para o botão "verificar de novo" e para quando
+     * a aba Streamer abre.
+     */
+    fun pedirEstadoStreamer(avisarSeFalhar: Boolean = false) {
+        val mensagem = JSONObject().put("tipo", "streamer.estado")
+        if (socket?.send(mensagem.toString()) != true && avisarSeFalhar) {
+            avisarErro("Sem conexão com o PC agora. Tentando voltar…")
+        }
+    }
+
+    /** Troca a cena atual do OBS. */
+    fun trocarCenaStreamer(cena: String) {
+        enviarComando("streamer.cena", JSONObject().put("cena", cena))
+    }
+
+    /**
+     * Ajusta uma fonte do mixer do OBS. Só vai o que mudou: volume
+     * (0 a 100), mudo, ou os dois.
+     */
+    fun audioStreamer(fonte: String, volume: Int? = null, mudo: Boolean? = null) {
+        if (volume == null && mudo == null) return
+        val dados = JSONObject().put("fonte", fonte)
+        if (volume != null) dados.put("volume", volume.coerceIn(0, 100))
+        if (mudo != null) dados.put("mudo", mudo)
+        enviarComando("streamer.audio", dados)
+    }
+
+    /**
+     * Live/gravação do OBS: `iniciar-live`, `parar-live`,
+     * `iniciar-gravacao` ou `parar-gravacao`.
+     */
+    fun transmissaoStreamer(acao: String) {
+        if (acao !in ACOES_TRANSMISSAO) return
+        enviarComando("streamer.transmissao", JSONObject().put("acao", acao))
+    }
+
     private fun enviarComando(tipo: String, dados: JSONObject) {
         val mensagem = JSONObject()
             .put("tipo", tipo)
@@ -229,6 +270,7 @@ class ClienteBastidor {
             "ping" -> enviar(JSONObject().put("tipo", "pong"))
             "midia.estado" -> ouvinte?.midiaMudou(lerMidia(mensagem.optJSONObject("dados")))
             "deck.estado" -> ouvinte?.deckMudou(lerDeck(mensagem.optJSONObject("dados")))
+            "streamer.estado" -> ouvinte?.streamerMudou(lerStreamer(mensagem.optJSONObject("dados")))
             "resposta" -> tratarResposta(mensagem)
             "nucleo.erro" -> {
                 val erro = mensagem.optString("erro", "")
@@ -310,6 +352,65 @@ class ClienteBastidor {
         return atalhos
     }
 
+    /**
+     * Lê `streamer.estado` de forma tolerante, como o resto do app:
+     * campo ausente ou estranho vira o padrão, nunca quebra a tela.
+     */
+    private fun lerStreamer(dados: JSONObject?): EstadoStreamer {
+        if (dados == null) return EstadoStreamer(recebido = true)
+        val conectado = dados.optBoolean("conectado", false)
+        // Quem manda na tela é o "conectado"; o "estado" só separa
+        // "OBS fechado" de "deu erro" quando não está conectado.
+        val situacao = when {
+            conectado -> SituacaoObs.OK
+            dados.optString("estado", "").equals("erro", ignoreCase = true) ->
+                SituacaoObs.ERRO
+            else -> SituacaoObs.FECHADO
+        }
+
+        val cenas = mutableListOf<String>()
+        val listaCenas = dados.optJSONArray("cenas")
+        if (listaCenas != null) {
+            for (i in 0 until listaCenas.length()) {
+                val cena = listaCenas.optString(i, "").trim()
+                if (cena.isNotBlank() && cena !in cenas) cenas += cena
+            }
+        }
+
+        val fontes = mutableListOf<FonteAudioObs>()
+        val listaFontes = dados.optJSONArray("fontes")
+        if (listaFontes != null) {
+            for (i in 0 until listaFontes.length()) {
+                val fonte = listaFontes.optJSONObject(i) ?: continue
+                val nome = fonte.optString("nome", "")
+                if (nome.isBlank()) continue
+                fontes += FonteAudioObs(
+                    nome = nome,
+                    volume = fonte.optInt("volume", 100).coerceIn(0, 100),
+                    mudo = fonte.optBoolean("mudo", false)
+                )
+            }
+        }
+
+        return EstadoStreamer(
+            conectado = conectado,
+            situacao = situacao,
+            cenaAtual = textoOuNulo(dados, "cenaAtual"),
+            cenas = cenas,
+            aoVivo = dados.optBoolean("aoVivo", false),
+            gravando = dados.optBoolean("gravando", false),
+            fontes = fontes,
+            erro = textoOuNulo(dados, "erro"),
+            recebido = true
+        )
+    }
+
+    /** Texto que pode vir nulo no JSON: nulo/ausente/vazio viram nulo. */
+    private fun textoOuNulo(dados: JSONObject, campo: String): String? {
+        if (dados.isNull(campo)) return null
+        return dados.optString(campo, "").trim().ifBlank { null }
+    }
+
     private fun avisarConexao(estado: EstadoConexao) {
         principal.post {
             ouvinte?.conexaoMudou(estado, nomePcAgente.ifBlank { pcAtual?.nome ?: "" })
@@ -322,5 +423,10 @@ class ClienteBastidor {
 
     private companion object {
         const val TOKEN_RECONEXAO = "reconexao"
+
+        /** Ações aceitas em `streamer.transmissao`. */
+        val ACOES_TRANSMISSAO = setOf(
+            "iniciar-live", "parar-live", "iniciar-gravacao", "parar-gravacao"
+        )
     }
 }
