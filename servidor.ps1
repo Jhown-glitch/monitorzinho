@@ -1113,30 +1113,57 @@ function Executar-Ets([string]$Acao, $EnviadoEm = 0) {
 # scs-telemetry-common.hpp; offsets derivados das zonas ancoradas do header.
 $script:EtsTeleCache = $null
 $script:EtsTeleQuando = [DateTime]::MinValue
+$script:EtsMmfPronto = $false
+$script:EtsErroUltimo = ''
+function Registrar-EtsErro($texto) {
+    # Log local (fora do GitHub), so quando o motivo muda, pra nao encher o disco.
+    if ($texto -eq $script:EtsErroUltimo) { return }
+    $script:EtsErroUltimo = $texto
+    try {
+        $linha = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $texto + "`r`n"
+        [System.IO.File]::AppendAllText((Join-Path $Pasta 'ets-erro.txt'), $linha)
+    } catch {}
+}
 function Ler-TelemetriaEts {
     $agora = Get-Date
-    if ($script:EtsTeleCache -and ($agora - $script:EtsTeleQuando).TotalMilliseconds -lt 250) {
+    if ($script:EtsTeleCache -and ($agora - $script:EtsTeleQuando).TotalMilliseconds -lt 400) {
         return $script:EtsTeleCache
     }
-    $jogo = $null; try { $jogo = Get-Process -Name 'eurotrucks2' -ErrorAction SilentlyContinue } catch {}
-    $resultado = @{ ativo = $false; foco = [bool](Ets-EmFoco); jogoRodando = [bool]($null -ne $jogo) }
+    $foco = $false; try { $foco = [bool](Ets-EmFoco) } catch {}
+    $resultado = @{ ativo = $false; foco = $foco; jogoRodando = $false }
+    $b = $null; $ultimoErro = $null; $nomeUsado = ''
     try {
-        Add-Type -AssemblyName System.IO.MemoryMappedFiles -ErrorAction SilentlyContinue
-        $mmf = [System.IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting('Local\SCSTelemetry')
-        try {
-            $view = $mmf.CreateViewAccessor(0, 8192, [System.IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read)
+        if (-not $script:EtsMmfPronto) {
+            Add-Type -AssemblyName System.IO.MemoryMappedFiles -ErrorAction Stop
+            $script:EtsMmfPronto = $true
+        }
+        # OpenExisting(nome) pede leitura+ESCRITA e o plugin pode negar (erro
+        # lendo telemetria). Pedir so leitura. Tentar variantes de nome.
+        foreach ($nome in @('Local\SCSTelemetry', 'SCSTelemetry')) {
             try {
-                $b = New-Object byte[] 8192
-                [void]$view.ReadArray(0, $b, 0, 8192)
-            } finally { $view.Dispose() }
-        } finally { $mmf.Dispose() }
+                $mmf = [System.IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting($nome, [System.IO.MemoryMappedFiles.MemoryMappedFileRights]::Read)
+                try {
+                    # Ler so o necessario (maior offset usado: reboque 6080).
+                    $view = $mmf.CreateViewAccessor(0, 6144, [System.IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read)
+                    try {
+                        $b = New-Object byte[] 6144
+                        [void]$view.ReadArray(0, $b, 0, 6144)
+                    } finally { $view.Dispose() }
+                } finally { $mmf.Dispose() }
+                $nomeUsado = $nome; $ultimoErro = $null; break
+            } catch { $ultimoErro = $_; $b = $null }
+        }
+        if ($null -eq $b) { throw $ultimoErro }
+        $resultado['jogoRodando'] = $true
         $rev = [BitConverter]::ToUInt32($b, 40)
         if ($b[0] -eq 0) {
             $resultado['motivo'] = 'plugin carregado, mas SDK inativo'
             $resultado['detalhe'] = 'aceite o aviso de recursos avancados do SDK ao abrir o jogo'
+            Registrar-EtsErro ('sdkActive=0 rev=' + $rev + ' nome=' + $nomeUsado)
         } elseif ($rev -ne 12) {
             $resultado['motivo'] = 'revisao do plugin incompativel'
             $resultado['detalhe'] = ('revisao lida ' + $rev + ', esperada 12')
+            Registrar-EtsErro ('rev=' + $rev + ' nome=' + $nomeUsado)
         } else {
             $f = { param($o) [BitConverter]::ToSingle($b, $o) }
             $txt = { param($o)
@@ -1144,9 +1171,9 @@ function Ler-TelemetriaEts {
                 if ($fim -eq $o) { '' } else { [System.Text.Encoding]::UTF8.GetString($b, $o, $fim - $o) }
             }
             $dano = [Math]::Max([Math]::Max((& $f 1036), (& $f 1040)), [Math]::Max((& $f 1044), [Math]::Max((& $f 1048), (& $f 1052))))
-            $marca = & $txt 2364; $nome = & $txt 2492
+            $marca = & $txt 2364; $nomeCam = & $txt 2492
             $resultado = @{
-                ativo = $true; foco = [bool](Ets-EmFoco); pausado = ($b[4] -ne 0)
+                ativo = $true; foco = $foco; jogoRodando = $true; pausado = ($b[4] -ne 0)
                 velocidadeKmh = [Math]::Round((& $f 948) * 3.6, 1)
                 rpm = [Math]::Round((& $f 952), 0); rpmMax = [Math]::Round((& $f 740), 0)
                 marcha = [BitConverter]::ToInt32($b, 508)
@@ -1158,21 +1185,28 @@ function Ler-TelemetriaEts {
                 setaEsq = ($b[1580] -ne 0); setaDir = ($b[1581] -ne 0)
                 limpador = ($b[1577] -ne 0); reboque = ($b[6080] -ne 0)
                 dano = [Math]::Round($dano, 3)
-                caminhao = (($marca + ' ' + $nome).Trim())
+                caminhao = (($marca + ' ' + $nomeCam).Trim())
                 carga = (& $txt 2620); destino = (& $txt 2748)
                 posX = [Math]::Round([BitConverter]::ToDouble($b, 2200), 1)
                 posZ = [Math]::Round([BitConverter]::ToDouble($b, 2216), 1)
             }
+            $script:EtsErroUltimo = ''
         }
     } catch {
-        $tipo = $_.Exception.GetType().Name
+        $exc = $_.Exception
+        while ($exc.InnerException) { $exc = $exc.InnerException }
+        $tipo = $exc.GetType().Name
+        $jogo = $null; try { $jogo = Get-Process -Name 'eurotrucks2' -ErrorAction SilentlyContinue } catch {}
+        $resultado['jogoRodando'] = [bool]($null -ne $jogo)
         if ($tipo -match 'FileNotFound|DirectoryNotFound') {
             $resultado['motivo'] = if ($resultado.jogoRodando) { 'jogo aberto, plugin nao publicou telemetria' } else { 'jogo fechado' }
-            $resultado['detalhe'] = 'memoria Local\\SCSTelemetry nao existe: plugin nao carregou ou SDK nao aceito'
+            $resultado['detalhe'] = 'memoria SCSTelemetry nao existe: plugin nao carregou ou SDK nao aceito'
         } else {
             $resultado['motivo'] = 'erro lendo telemetria'
-            $resultado['detalhe'] = ($tipo + ': ' + $_.Exception.Message)
+            $msg = [string]$exc.Message; if ($msg.Length -gt 140) { $msg = $msg.Substring(0, 140) }
+            $resultado['detalhe'] = ($tipo + ': ' + $msg)
         }
+        Registrar-EtsErro ($tipo + ': ' + [string]$exc.Message + ' | jogoRodando=' + $resultado.jogoRodando)
     }
     $script:EtsTeleCache = $resultado
     $script:EtsTeleQuando = $agora
