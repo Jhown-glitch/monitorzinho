@@ -25,7 +25,7 @@ internal sealed class ServidorWebSocket : IDisposable
     private readonly Pareamento _pareamento;
     private readonly ModuloMidia _midia;
     private readonly ModuloDeck _deck;
-    private readonly HttpListener _ouvinte = new();
+    private HttpListener _ouvinte = new();
     private readonly List<Cliente> _clientes = new();
     private readonly object _cadeadoClientes = new();
     private CancellationTokenSource? _cancelar;
@@ -66,7 +66,9 @@ internal sealed class ServidorWebSocket : IDisposable
         {
             Configuracao.RegistrarLog(
                 $"sem permissão para escutar na rede ({ex.Message}); usando só 127.0.0.1");
-            _ouvinte.Prefixes.Clear();
+            // Um HttpListener que falhou ao iniciar fica inutilizável
+            // (descartado); o caminho reserva usa um ouvinte novo.
+            _ouvinte = new HttpListener();
             _ouvinte.Prefixes.Add($"http://127.0.0.1:{Configuracao.Porta}/");
             _ouvinte.Start();
             EscutandoNaRede = false;
