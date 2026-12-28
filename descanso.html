@@ -130,7 +130,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b0f14;col
  <div class="ctrl"><button id="btnAnterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button><button id="btnPlay"><svg viewBox="0 0 24 24"><path id="iconePlay" d="M7 4l13 8-13 8z"/></svg></button><button id="btnProxima"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button></div></div></div>
 </div>
 <div id="inicial">
- <div id="dock"><div style="font-size:10px;letter-spacing:1px;opacity:.55">v9.49 alpha</div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M12 3l9 8h-3v9h-4v-6H10v6H6v-9H3z"/></svg></div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M4 7h3l2-2h6l2 2h3v12H4z"/><circle cx="12" cy="13" r="3.4" fill="#0b0f14"/></svg></div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M9 18V6l10-2v11.5"/><circle cx="6.5" cy="18" r="2.8"/><circle cx="16.5" cy="15.5" r="2.8"/></svg></div><div><button class="dockBtn" id="btnCentral" style="font-size:15px;font-weight:700;letter-spacing:1px">PC</button></div><div><button class="dockBtn" id="btnTelas" style="font-size:15px;font-weight:700;letter-spacing:1px">Telas</button></div></div>
+ <div id="dock"><div style="font-size:10px;letter-spacing:1px;opacity:.55">v9.51 alpha</div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M12 3l9 8h-3v9h-4v-6H10v6H6v-9H3z"/></svg></div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M4 7h3l2-2h6l2 2h3v12H4z"/><circle cx="12" cy="13" r="3.4" fill="#0b0f14"/></svg></div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M9 18V6l10-2v11.5"/><circle cx="6.5" cy="18" r="2.8"/><circle cx="16.5" cy="15.5" r="2.8"/></svg></div><div><button class="dockBtn" id="btnCentral" style="font-size:15px;font-weight:700;letter-spacing:1px">PC</button></div><div><button class="dockBtn" id="btnTelas" style="font-size:15px;font-weight:700;letter-spacing:1px">Telas</button></div></div>
  <div id="topo"><div id="saudacao">Boa noite, Uéslei</div><div id="topoDir"><span id="climaTopoIni">--°</span>&nbsp;&nbsp;<span id="horaTopoIni">--:--</span></div></div>
  <div class="grade">
   <div class="col" style="-webkit-flex:1.2;flex:1.2">
@@ -277,9 +277,10 @@ function clima(){
  });
 }
 clima(); setInterval(clima,300000);
-var tocando=false, falhasMusica=0;
+var tocando=false, falhasMusica=0, ultimaMusica=null, ultimaCapa='';
 function musica(){
  pedir('api/musica',function(m){
+  ultimaMusica=m; if(typeof pintarSpotifyFull==='function')pintarSpotifyFull(m);
   if(!m){falhasMusica++; if(falhasMusica<3)return;}
   else falhasMusica=0;
   var aberto=!!(m&&m.aberto);
@@ -287,7 +288,7 @@ function musica(){
   document.getElementById('playerIni').style.display=aberto?'block':'none';
   if(aberto){ tocando=!!m.tocando;
    document.getElementById('musica').textContent=m.musica||'Spotify';
-  var elCapa=document.getElementById('capa'); if(m.capa){elCapa.src=m.capa;elCapa.style.display='block';}else{elCapa.style.display='none';}
+  var elCapa=document.getElementById('capa'); if(m.capa){if(ultimaCapa!==m.capa){ultimaCapa=m.capa;elCapa.src=m.capa;}elCapa.style.display='block';}else{elCapa.style.display='none';}
    document.getElementById('artista').textContent=m.artista||'';
    document.getElementById('musicaIni').textContent=m.musica||'Spotify';
    document.getElementById('artistaIni').textContent=m.artista||'';
@@ -323,7 +324,10 @@ var TELAS=[
  {id:'mapa',nome:'Mapa GTA 6',sub:'Leonida interativo',loop:true},
  {id:'agenda',nome:'Agenda',sub:'calendário + compromissos',loop:true},
  {id:'voz',nome:'Assistente',sub:'v1 · toque pra falar',loop:false},
- {id:'mucia',nome:'Créditos IAs',sub:'Mucia · Gemini · Claude',loop:true}
+ {id:'mucia',nome:'Créditos IAs',sub:'Mucia · Gemini · Claude',loop:true},
+ {id:'deck',nome:'Stream Deck',sub:'abrir jogos e programas',loop:false},
+ {id:'mesa',nome:'Mesa de som',sub:'volume por aplicativo',loop:false},
+ {id:'ets',nome:'ETS2',sub:'botões do caminhão',loop:false}
 ];
 var telaAtual='descanso', loopIdx=0;
 function madrugada(){var h=new Date().getHours();return h>=0&&h<6;}
@@ -337,7 +341,6 @@ function desenharStats(){
  document.getElementById('beta').className='gamer';
  document.getElementById('betaTitulo').innerHTML='';
  document.getElementById('betaSub').textContent='';
- var segs=function(id){var h='';for(var i=0;i<24;i++)h+='<i id="'+id+i+'"></i>';return h;};
  document.getElementById('betaGrade').innerHTML=
   '<div style="width:100%"><div class="gTitulo">PERFORMANCE</div><div class="gLinha"></div>'+
   '<div class="gGauges">'+
@@ -346,34 +349,47 @@ function desenharStats(){
   '<div class="gGauge" style="border:8px solid #00ffaa"><div class="v" id="gGpu">--%</div><div class="l" style="color:#00ffaa">GPU</div></div></div>'+
   '<div id="discos"></div>'+
   '<div class="gFaixa"><span id="gBat">🔋 --%</span><span id="gWifi">📶 --%</span><span id="gPing">⚡ -- ms</span><span id="gRede" style="color:#ff00c8">↓-- ↑--</span></div></div>';
+ var salvo=ultimoStats;
+ if(!salvo){try{salvo=JSON.parse(localStorage.getItem('mzStats')||'null');}catch(e){}}
+ if(salvo)pintarStats(salvo);
+ atualizarStats();
 }
-
-function atualizarStats(){
- if(telaAtual!=='stats')return;
- var x=new XMLHttpRequest(); x.open('GET','api/pc',true);
- x.onreadystatechange=function(){if(x.readyState===4){try{var r=JSON.parse(x.responseText);
-  var e=function(id){return document.getElementById(id);};
-  if(e('gCpu'))e('gCpu').textContent=(r.cpu==null?'--':r.cpu)+'%';
-  if(e('gRam')&&r.ramTotal)e('gRam').textContent=Math.round(r.ramUsada/r.ramTotal*100)+'%';
-  if(e('gRamSub'))e('gRamSub').textContent=r.ramUsada+' de '+r.ramTotal+' GB';
-  if(e('gGpu'))e('gGpu').textContent=(r.gpu==null?'--':r.gpu)+'%';
-  if(r.discos&&e('discos')&&!e('discos').innerHTML){
+var ultimoStats=null, statsEmVoo=false, discosAssinatura='';
+function pintarStats(r){
+ if(!r)return;
+ var e=function(id){return document.getElementById(id);};
+ if(!e('gCpu'))return;
+ e('gCpu').textContent=(r.cpu==null?'--':r.cpu)+'%';
+ if(r.ramTotal)e('gRam').textContent=Math.round(r.ramUsada/r.ramTotal*100)+'%';
+ e('gGpu').textContent=(r.gpu==null?'--':r.gpu)+'%';
+ if(r.discos&&e('discos')){
+  var ass=r.discos.map(function(d){return d.letra;}).join(',');
+  if(ass!==discosAssinatura){discosAssinatura=ass;
    var h=''; r.discos.forEach(function(dd,di){h+='<div class="seg"><b>'+dd.letra+':</b>';for(var k=0;k<24;k++)h+='<i id="seg'+di+'_'+k+'"></i>';h+='</div>';});
-   e('discos').innerHTML=h;
-  }
-  if(r.discos)r.discos.forEach(function(dd,di){
-   var usado=Math.round((1-dd.livre/dd.total)*24);
+   e('discos').innerHTML=h;}
+  r.discos.forEach(function(dd,di){
+   var usado=dd.total?Math.round((1-dd.livre/dd.total)*24):0;
    var cores=['#ff00c8','#00f0ff','#00ffaa','#b450ff','#ffd400'];
-   for(var k=0;k<24;k++){var s=e('seg'+di+'_'+k);if(s)s.style.background=k<usado?cores[di%cores.length]:'#323250';}
+   for(var k=0;k<24;k++){var sg=e('seg'+di+'_'+k);if(sg)sg.style.background=k<usado?cores[di%cores.length]:'#323250';}
   });
-  if(e('gBat'))e('gBat').textContent='🔋 '+(r.bateria==null?'--':r.bateria)+'%';
-  if(e('gWifi'))e('gWifi').textContent='📶 '+(r.wifi==null?'--':r.wifi)+'%';
-  if(e('gPing'))e('gPing').textContent='⚡ '+(r.ping==null?'--':r.ping)+' ms';
-  if(e('gRede'))e('gRede').textContent='↓'+(r.redeDown==null?'--':r.redeDown)+' ↑'+(r.redeUp==null?'--':r.redeUp);
+ }
+ e('gBat').textContent='🔋 '+(r.bateria==null?'--':r.bateria)+'%';
+ e('gWifi').textContent='📶 '+(r.wifi==null?'--':r.wifi)+'%';
+ e('gPing').textContent='⚡ '+(r.ping==null?'--':r.ping)+' ms';
+ e('gRede').textContent='↓'+(r.redeDown==null?'--':r.redeDown)+' ↑'+(r.redeUp==null?'--':r.redeUp);
+}
+function atualizarStats(){
+ if(statsEmVoo)return; statsEmVoo=true;
+ var x=new XMLHttpRequest(); x.open('GET','api/pc',true); x.timeout=8000;
+ x.onreadystatechange=function(){if(x.readyState===4){statsEmVoo=false;try{
+  var r=JSON.parse(x.responseText); ultimoStats=r;
+  try{localStorage.setItem('mzStats',JSON.stringify(r));}catch(e){}
+  pintarStats(r);
  }catch(err){}}};
+ x.onerror=function(){statsEmVoo=false;}; x.ontimeout=function(){statsEmVoo=false;};
  x.send();
 }
-setInterval(atualizarStats,3000);
+atualizarStats(); setInterval(atualizarStats,3000);
 
 
 function desenharMucia(){
@@ -389,7 +405,7 @@ function desenharMucia(){
   '<div style="width:100%;text-align:center"><div class="gTitulo">CRÉDITOS IAs</div><div class="gLinha" style="margin-left:auto;margin-right:auto"></div>'+
   card('Mucia','MUCIA','#ff00c8','semana · manual')+card('Gemini','GEMINI','#00f0ff','manual / estimado')+card('Claude','CLAUDE','#ff9a3c','manual / estimado')+
   '<div class="gFaixa"><span>70% = só essencial</span><span>85% = só postar pronto</span></div>'+
-  '<div style="font-size:20px;opacity:.7;margin-top:8px">sem leitura automática verificável = valor manual em creditos.json</div></div>';
+  '<div style="font-size:20px;opacity:.7;margin-top:8px">atualiza nas contagens de qua/sáb · Gemini e Claude: leitura manual</div></div>';
  ['Mucia','Gemini','Claude'].forEach(function(id){var s='';for(var i=0;i<24;i++)s+='<i id="segCred'+id+i+'"></i>';document.getElementById('segCredWrap'+id).innerHTML=s;});
  atualizarMucia();
 }
@@ -397,7 +413,7 @@ function pintarCredito(id,dados,cor){
  var p=dados?dados.percentual:null;
  var el=document.getElementById('gCred'+id); if(el)el.textContent=(p==null?'--':p)+'%';
  var nota=document.getElementById('notaCred'+id);
- if(nota)nota.textContent=((dados&&dados.fonte)?dados.fonte:'manual')+((dados&&dados.atualizado)?' · '+dados.atualizado:' · sem leitura');
+ if(nota)nota.textContent=(p==null?'sem leitura ainda':(((dados&&dados.fonte)||'manual')+((dados&&dados.atualizado)?' · '+dados.atualizado:'')))+((dados&&dados.reset)?' · reset '+dados.reset:'');
  var usados=Math.round((p||0)/100*24);
  for(var i=0;i<24;i++){var s=document.getElementById('segCred'+id+i);if(s)s.style.background=i<usados?(p>=85?'#ff3355':(p>=70?'#ffd400':cor)):'#323250';}
 }
@@ -420,57 +436,346 @@ function telaGenerica(titulo,html){
  document.getElementById('betaGrade').innerHTML='<div style="width:100%"><div class="gTitulo">'+titulo+'</div><div class="gLinha"></div>'+html+'</div>';
 }
 function desenharClima(){
- telaGenerica('CLIMA','<div id="clima" style="height:78vh;border-radius:24px;overflow:hidden"></div>');
- var sc=document.createElement('script');sc.src='clima.js?t='+Date.now();document.body.appendChild(sc);
+ telaGenerica('CLIMA','<div id="clima" style="height:545px;border-radius:24px;overflow:hidden"></div>');
+ if(window.__climaDesenhar){window.__climaDesenhar();return;}
+ if(window.__climaCarregando)return; window.__climaCarregando=true;
+ var sc=document.createElement('script');sc.src='clima.js';document.body.appendChild(sc);
 }
+var spCapaAtual='';
 function desenharSpotify(){
- telaGenerica('SPOTIFY','<div style="text-align:center"><img id="spCapa" style="width:340px;height:340px;border-radius:24px"><div id="spMusica" style="font-size:40px;font-weight:800;margin-top:16px"></div><div id="spArtista" style="font-size:28px;opacity:.8"></div>'+
- '<div style="font-size:64px;margin-top:10px"><span id="spAnt">⏮</span> <span id="spPlay">⏯</span> <span id="spProx">⏭</span></div>'+
- '<div style="font-size:44px"><span id="spVolMenos">🔉</span> <span id="spVolMais">🔊</span></div></div>');
- atualizarSpotifyFull();
- var liga=function(id,cmd){document.getElementById(id).addEventListener('touchend',function(e){e.stopPropagation();comandoMusica(cmd);setTimeout(atualizarSpotifyFull,600);});};
- liga('spAnt','anterior');liga('spPlay','play');liga('spProx','proxima');liga('spVolMenos','volmenos');liga('spVolMais','volmais');
+ var btn=function(id,path,tam){return '<button id="'+id+'" style="background:rgba(255,255,255,.10);border:0;border-radius:50%;width:'+tam+'px;height:'+tam+'px;margin:0 10px;vertical-align:middle"><svg viewBox="0 0 24 24" width="'+Math.round(tam*.55)+'" height="'+Math.round(tam*.55)+'" fill="#fff"><path id="'+id+'Path" d="'+path+'"/></svg></button>';};
+ telaGenerica('SPOTIFY',
+ '<div style="overflow:hidden;height:545px">'+
+ '<div style="float:left;width:430px;height:430px;border-radius:24px;overflow:hidden;background:rgba(255,255,255,.07);text-align:center">'+
+ '<img id="spCapa" style="width:430px;height:430px;display:none"><div id="spSemCapa" style="font-size:150px;line-height:430px;color:#1db954">♫</div></div>'+
+ '<div style="float:right;width:700px;padding-top:8px">'+
+ '<div id="spEstado" style="font-size:24px;color:#1db954;font-weight:700;letter-spacing:2px">SPOTIFY</div>'+
+ '<div id="spMusica" style="font-size:46px;font-weight:800;line-height:1.15;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Procurando o Spotify…</div>'+
+ '<div id="spArtista" style="font-size:30px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:6px"></div>'+
+ '<div style="height:8px;background:rgba(255,255,255,.15);border-radius:4px;margin:28px 0 8px"><div id="spBarra" style="height:8px;width:0;background:#1db954;border-radius:4px"></div></div>'+
+ '<div id="spTempo" style="font-size:22px;opacity:.75;height:28px"></div>'+
+ '<div style="text-align:center;margin-top:18px">'+
+ btn('spAnt','M6 5h2v14H6zM20 5v14L9.5 12z',92)+
+ btn('spPlay','M7 4l13 8-13 8z',118)+
+ btn('spProx','M16 5h2v14h-2zM4 5v14l10.5-7z',92)+'</div>'+
+ '<div style="text-align:center;margin-top:20px;font-size:26px;opacity:.9">'+
+ btn('spVolMenos','M4 10v4h4l5 4V6l-5 4H4z',64)+' volume '+btn('spVolMais','M4 10v4h4l5 4V6l-5 4H4zM16 8a5 5 0 0 1 0 8M18.5 5.5a9 9 0 0 1 0 13l-1.4-1.4a7 7 0 0 0 0-10.2z',64)+
+ '</div><div style="text-align:center;margin-top:16px"><button id="spAbrir" style="display:none;background:#1db954;color:#04120a;border:0;border-radius:32px;padding:16px 42px;font-size:28px;font-weight:800">Abrir Spotify</button></div></div></div>');
+ ligar('spAnt','anterior');ligar('spPlay','play');ligar('spProx','proxima');
+ ligar('spVolMenos','volmenos');ligar('spVolMais','volmais');
+ var bAbrir=document.getElementById('spAbrir'), abrindoEm=0;
+ function abrirSpotify(e){e.stopPropagation();var agora=Date.now();if(agora-abrindoEm<3000)return;abrindoEm=agora;ultimoToque=agora;
+  bAbrir.textContent='Abrindo…';
+  var x=new XMLHttpRequest();x.open('POST','api/spotify/abrir',true);x.setRequestHeader('Content-Type','application/json');
+  x.onreadystatechange=function(){if(x.readyState===4){bAbrir.textContent='Abrir Spotify';setTimeout(musica,1200);}};
+  x.send('{}');}
+ bAbrir.addEventListener('touchend',abrirSpotify);bAbrir.addEventListener('click',abrirSpotify);
+ spCapaAtual='';
+ pintarSpotifyFull(ultimaMusica);
+ musica();
 }
-function atualizarSpotifyFull(){
- if(telaAtual!=='spotify')return;
- var x=new XMLHttpRequest();x.open('GET','api/musica',true);
- x.onreadystatechange=function(){if(x.readyState===4){try{var r=JSON.parse(x.responseText);
-  if(r.capa)document.getElementById('spCapa').src=r.capa;
-  document.getElementById('spMusica').textContent=r.musica||'Spotify fechado';
-  document.getElementById('spArtista').textContent=r.artista||'';
- }catch(e){}}};x.send();
+function pintarSpotifyFull(m){
+ var e=function(id){return document.getElementById(id);};
+ if(!e('spMusica'))return;
+ if(!m){e('spMusica').textContent='Procurando o Spotify…';e('spArtista').textContent='';return;}
+ if(!m.aberto){
+  e('spEstado').textContent='SPOTIFY FECHADO';
+  e('spMusica').textContent='Spotify fechado no notebook';
+  e('spArtista').textContent='abre lá que a capa aparece aqui';
+  e('spCapa').style.display='none';e('spSemCapa').style.display='block';
+  e('spBarra').style.width='0';e('spTempo').textContent='';spCapaAtual='';
+  if(e('spAbrir'))e('spAbrir').style.display='inline-block';
+  return;
+ }
+ if(e('spAbrir'))e('spAbrir').style.display='none';
+ e('spEstado').textContent=m.tocando?'TOCANDO AGORA':'PAUSADO';
+ e('spMusica').textContent=m.musica||'Spotify';
+ e('spArtista').textContent=m.artista||'';
+ if(m.capa){
+  if(spCapaAtual!==m.capa){spCapaAtual=m.capa;e('spCapa').src=m.capa;}
+  e('spCapa').style.display='block';e('spSemCapa').style.display='none';
+ }else{e('spCapa').style.display='none';e('spSemCapa').style.display='block';spCapaAtual='';}
+ var pp=e('spPlayPath'); if(pp)pp.setAttribute('d',m.tocando?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4l13 8-13 8z');
+ if(m.duracao&&m.posicao!=null){
+  var pct=Math.max(0,Math.min(100,m.posicao*100/m.duracao));
+  e('spBarra').style.width=pct+'%';
+  var fmt=function(seg){seg=Math.max(0,Math.round(seg||0));return Math.floor(seg/60)+':'+('0'+(seg%60)).slice(-2);};
+  e('spTempo').textContent=fmt(m.posicao)+' / '+fmt(m.duracao);
+ }else{e('spBarra').style.width='0';e('spTempo').textContent='';}
 }
-setInterval(atualizarSpotifyFull,3000);
+var mapaEstado=null;
 function desenharMapa(){
- telaGenerica('MAPA GTA 6','<div style="text-align:center"><div style="font-size:120px">🗺</div><div style="font-size:34px">Leonida</div><div style="font-size:26px;opacity:.8">mapa leve em breve — o online pesou demais pro tablet</div></div>');
+ telaGenerica('MAPA GTA 6',
+ '<div id="mapaCaixa" style="position:relative;height:545px;border-radius:24px;overflow:hidden;background:#0d1520">'+
+ '<div id="mapaMsg" style="text-align:center;padding-top:180px;font-size:32px">carregando o mapa de Leonida…</div>'+
+ '<div id="mapaMundo" style="position:absolute;left:0;top:0"></div>'+
+ '<div style="position:absolute;right:18px;top:18px;z-index:5">'+
+ '<button id="mapaMais" style="display:block;width:72px;height:72px;font-size:44px;border:0;border-radius:18px;background:rgba(0,0,0,.65);color:#fff;margin-bottom:12px">+</button>'+
+ '<button id="mapaMenos" style="display:block;width:72px;height:72px;font-size:44px;border:0;border-radius:18px;background:rgba(0,0,0,.65);color:#fff;margin-bottom:12px">−</button>'+
+ '<button id="mapaPino" style="display:block;width:72px;height:72px;font-size:34px;border:0;border-radius:18px;background:rgba(0,0,0,.65);color:#fff">📍</button></div></div>');
+ var caixa=document.getElementById('mapaCaixa'), mundo=document.getElementById('mapaMundo'), msg=document.getElementById('mapaMsg');
+ var VW=caixa.clientWidth||1192, VH=545;
+ mapaEstado={z:0,x:0,y:0,meta:null,pinoArmado:false};
+ var pinos=[]; try{pinos=JSON.parse(localStorage.getItem('mzPinos')||'[]');}catch(e){}
+ function nivel(){return mapaEstado.meta.niveis[mapaEstado.z];}
+ function travar(){
+  var n=nivel();
+  mapaEstado.x=Math.min(0,Math.max(VW-n.largura,mapaEstado.x));
+  mapaEstado.y=Math.min(0,Math.max(VH-n.altura,mapaEstado.y));
+  if(n.largura<VW)mapaEstado.x=Math.round((VW-n.largura)/2);
+  if(n.altura<VH)mapaEstado.y=Math.round((VH-n.altura)/2);
+ }
+ function pintar(){
+  if(!mapaEstado.meta)return;
+  travar(); var n=nivel(), t=n.tile||512, h='';
+  var x0=Math.max(0,Math.floor(-mapaEstado.x/t)-1), x1=Math.min(n.colunas-1,Math.floor((VW-mapaEstado.x)/t)+1);
+  var y0=Math.max(0,Math.floor(-mapaEstado.y/t)-1), y1=Math.min(n.linhas-1,Math.floor((VH-mapaEstado.y)/t)+1);
+  for(var ty=y0;ty<=y1;ty++)for(var tx=x0;tx<=x1;tx++)
+   h+='<img src="mapa-tiles/z'+mapaEstado.z+'/'+tx+'_'+ty+'.jpg" style="position:absolute;left:'+(tx*t)+'px;top:'+(ty*t)+'px;width:'+t+'px;height:'+t+'px">';
+  pinos.forEach(function(pn,i){
+   h+='<div class="mzPino" data-i="'+i+'" style="position:absolute;left:'+Math.round(pn.x*n.largura-16)+'px;top:'+Math.round(pn.y*n.altura-34)+'px;font-size:34px;z-index:4">📍</div>';});
+  mundo.style.width=n.largura+'px'; mundo.style.height=n.altura+'px';
+  mundo.style.webkitTransform='translate('+mapaEstado.x+'px,'+mapaEstado.y+'px)';
+  mundo.style.transform='translate('+mapaEstado.x+'px,'+mapaEstado.y+'px)';
+  mundo.innerHTML=h;
+  var els=mundo.getElementsByClassName('mzPino');
+  for(var i=0;i<els.length;i++)(function(el){el.addEventListener('touchend',function(ev){
+   ev.stopPropagation(); pinos.splice(+el.getAttribute('data-i'),1);
+   try{localStorage.setItem('mzPinos',JSON.stringify(pinos));}catch(e){} pintar();});})(els[i]);
+ }
+ function zoom(d){
+  if(!mapaEstado.meta)return;
+  var antes=nivel(), nz=Math.max(0,Math.min(mapaEstado.meta.niveis.length-1,mapaEstado.z+d));
+  if(nz===mapaEstado.z)return;
+  var cx=(VW/2-mapaEstado.x)/antes.largura, cy=(VH/2-mapaEstado.y)/antes.altura;
+  mapaEstado.z=nz; var n=nivel();
+  mapaEstado.x=Math.round(VW/2-cx*n.largura); mapaEstado.y=Math.round(VH/2-cy*n.altura);
+  pintar();
+ }
+ function semMapa(){
+  pedir('api/mapa/status',function(r){
+   if(r&&r.estado==='gerando'){msg.innerHTML='preparando o mapa de Leonida…<br><span style="font-size:25px;opacity:.8">cortando em pedaços leves, já volta</span>';
+    if(telaAtual==='mapa')setTimeout(desenharMapa,6000);}
+   else msg.innerHTML='🗺 Leonida ainda não foi gerado no notebook<br><span style="font-size:25px;opacity:.8">coloca o mapa.jpg na pasta do monitorzinho que eu preparo sozinho</span>';
+  });
+ }
+ var x=new XMLHttpRequest(); x.open('GET','mapa-tiles/meta.json',true); x.timeout=5000;
+ x.onreadystatechange=function(){if(x.readyState===4){
+  try{var meta=JSON.parse(x.responseText);
+   if(!meta.niveis||!meta.niveis.length)throw 0;
+   mapaEstado.meta=meta; msg.style.display='none';
+   var n=nivel(); mapaEstado.x=Math.round((VW-n.largura)/2); mapaEstado.y=0; pintar();
+  }catch(e){semMapa();}
+ }};
+ x.onerror=semMapa; x.ontimeout=semMapa; x.send();
+ var arrastando=false,px=0,py=0,mexeu=false;
+ function inicio(cx,cy){arrastando=true;mexeu=false;px=cx;py=cy;}
+ function move(cx,cy){if(!arrastando||!mapaEstado.meta)return;
+  var dx=cx-px,dy=cy-py; if(Math.abs(dx)+Math.abs(dy)>4)mexeu=true;
+  mapaEstado.x+=dx;mapaEstado.y+=dy;px=cx;py=cy;pintar();}
+ function fim(cx,cy){arrastando=false;
+  if(mapaEstado.pinoArmado&&!mexeu&&mapaEstado.meta){
+   var n=nivel(), r=caixa.getBoundingClientRect();
+   pinos.push({x:(cx-r.left-mapaEstado.x)/n.largura,y:(cy-r.top-mapaEstado.y)/n.altura});
+   try{localStorage.setItem('mzPinos',JSON.stringify(pinos));}catch(e){}
+   mapaEstado.pinoArmado=false;document.getElementById('mapaPino').style.background='rgba(0,0,0,.65)';pintar();
+  }}
+ caixa.addEventListener('touchstart',function(e){e.stopPropagation();inicio(e.touches[0].clientX,e.touches[0].clientY);});
+ caixa.addEventListener('touchmove',function(e){e.stopPropagation();if(e.preventDefault)e.preventDefault();move(e.touches[0].clientX,e.touches[0].clientY);});
+ caixa.addEventListener('touchend',function(e){e.stopPropagation();fim(e.changedTouches[0].clientX,e.changedTouches[0].clientY);});
+ caixa.addEventListener('mousedown',function(e){inicio(e.clientX,e.clientY);});
+ caixa.addEventListener('mousemove',function(e){move(e.clientX,e.clientY);});
+ caixa.addEventListener('mouseup',function(e){fim(e.clientX,e.clientY);});
+ var ligaBtn=function(id,fn){var b=document.getElementById(id);
+  b.addEventListener('touchend',function(e){e.stopPropagation();fn();});
+  b.addEventListener('click',function(e){e.stopPropagation();fn();});};
+ ligaBtn('mapaMais',function(){zoom(1);});
+ ligaBtn('mapaMenos',function(){zoom(-1);});
+ ligaBtn('mapaPino',function(){mapaEstado.pinoArmado=!mapaEstado.pinoArmado;
+  document.getElementById('mapaPino').style.background=mapaEstado.pinoArmado?'#ff00c8':'rgba(0,0,0,.65)';});
 }
 function desenharAgenda(){
  var hoje=new Date(), ano=hoje.getFullYear(), mes=hoje.getMonth();
  var primeiro=new Date(ano,mes,1).getDay(), diasMes=new Date(ano,mes+1,0).getDate();
  var cel='',i;
- var cab=['D','S','T','Q','Q','S','S'].map(function(d){return '<div style="width:14.28%;float:left;text-align:center;font-size:20px;opacity:.55;padding:4px 0">'+d+'</div>';}).join('');
- for(i=0;i<primeiro;i++) cel+='<div style="width:14.28%;float:left;text-align:center;font-size:26px;padding:7px 0">&nbsp;</div>';
+ var cab=['D','S','T','Q','Q','S','S'].map(function(d){return '<div style="width:14.28%;float:left;text-align:center;font-size:19px;line-height:28px;height:28px;opacity:.55">'+d+'</div>';}).join('');
+ for(i=0;i<primeiro;i++) cel+='<div style="width:14.28%;float:left;height:52px;line-height:52px;font-size:25px;text-align:center">&nbsp;</div>';
  for(i=1;i<=diasMes;i++){ var hj=i===hoje.getDate();
-  cel+='<div style="width:14.28%;float:left;text-align:center;font-size:26px;padding:7px 0;'+(hj?'background:#00f0ff;color:#04121a;font-weight:800;border-radius:50%':'opacity:.85')+'">'+i+'</div>'; }
- var cal='<div style="float:left;width:44%"><div style="font-size:40px;font-weight:800;color:#00f0ff;text-transform:capitalize">'+MESES[mes]+' '+ano+'</div><div style="overflow:hidden;margin-top:10px">'+cab+cel+'</div></div>';
+  cel+='<div style="width:14.28%;float:left;height:52px;line-height:52px;font-size:25px;text-align:center;box-sizing:border-box;'+(hj?'background:#00f0ff;color:#04121a;font-weight:800;border-radius:26px':'opacity:.85')+'">'+i+'</div>'; }
+ var cal='<div style="float:left;width:42%;height:545px;overflow:hidden"><div style="font-size:38px;line-height:46px;height:46px;font-weight:800;color:#00f0ff;text-transform:capitalize;white-space:nowrap;overflow:hidden">'+MESES[mes]+' '+ano+'</div><div style="overflow:hidden;margin-top:8px">'+cab+cel+'</div></div>';
  var ps=proximos().slice(0,5);
- var lista=ps.map(function(r,idx){return '<div style="background:rgba(255,255,255,'+(idx===0?'.16':'.08')+');border-left:6px solid '+(idx===0?'#ff00c8':'#00f0ff')+';border-radius:18px;padding:13px 18px;margin:10px 0"><div style="font-size:29px;font-weight:700">'+r.nome+'</div><div style="font-size:23px;opacity:.8">'+quandoTxt(r)+'</div></div>';}).join('');
- telaGenerica('AGENDA',cal+'<div style="float:right;width:52%">'+(lista||'<div style="font-size:28px;opacity:.7">sem compromissos</div>')+'</div>');
+ var lista=ps.map(function(r,idx){return '<div style="height:96px;box-sizing:border-box;background:rgba(255,255,255,'+(idx===0?'.16':'.08')+');border-left:6px solid '+(idx===0?'#ff00c8':'#00f0ff')+';border-radius:18px;padding:14px 18px;margin:0 0 10px 0;overflow:hidden"><div style="font-size:28px;line-height:36px;height:36px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+r.nome+'</div><div style="font-size:22px;line-height:30px;height:30px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+quandoTxt(r)+'</div></div>';}).join('');
+ telaGenerica('AGENDA','<div style="height:545px;overflow:hidden">'+cal+'<div style="float:right;width:54%;height:545px;overflow:hidden">'+(lista||'<div style="font-size:28px;line-height:36px;opacity:.7">sem compromissos</div>')+'</div></div>');
 }
 function desenharVoz(){
- telaGenerica('ASSISTENTE','<div style="text-align:center"><div id="vozBotao" style="width:280px;height:280px;border-radius:50%;background:#ff00c8;margin:30px auto;font-size:120px;line-height:280px">🎙</div><div id="vozStatus" style="font-size:32px">toca e fala um comando</div></div>');
- document.getElementById('vozBotao').addEventListener('touchend',function(e){e.stopPropagation();
-  document.getElementById('vozStatus').textContent='ouvindo… (v1 em teste)';
-  var x=new XMLHttpRequest();x.open('POST','api/voz',true);x.send('{}');
-  setTimeout(function(){document.getElementById('vozStatus').textContent='toca e fala um comando';},3000);
+ telaGenerica('ASSISTENTE',
+ '<div style="height:545px;overflow:hidden;text-align:center">'+
+ '<div id="vozBotao" style="width:250px;height:250px;border-radius:50%;background:#ff00c8;margin:26px auto 18px;line-height:250px">'+
+ '<svg viewBox="0 0 24 24" width="120" height="120" fill="#fff" style="vertical-align:middle"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm6-3a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.94V22h2v-2.06A8 8 0 0 0 20 12h-2z"/></svg></div>'+
+ '<div id="vozStatus" style="font-size:34px;font-weight:700;min-height:44px">toca e fala um comando</div>'+
+ '<div style="font-size:24px;opacity:.75;margin-top:12px">“próxima música” · “abrir OBS” · “mostrar clima” · “aumenta o volume”</div>'+
+ '<div style="font-size:21px;opacity:.55;margin-top:8px">quem escuta é o notebook, só depois do toque</div></div>');
+ var botao=document.getElementById('vozBotao'), status=document.getElementById('vozStatus'), ocupado=false;
+ function pintar(estado,msg){
+  status.textContent=msg;
+  botao.style.background=estado==='ouvindo'?'#ffd400':estado==='pronto'?'#00c853':estado==='erro'?'#ff3355':'#ff00c8';
+ }
+ function acompanhar(tentativas){
+  pedir('api/voz/status',function(r){
+   if(telaAtual!=='voz')return;
+   if(!r){if(tentativas<18)setTimeout(function(){acompanhar(tentativas+1);},700);else{ocupado=false;pintar('erro','sem resposta do notebook');}return;}
+   if(r.estado==='ouvindo'){
+    pintar('ouvindo','ouvindo… fala aí');
+    if(tentativas<18)setTimeout(function(){acompanhar(tentativas+1);},700);
+    else{ocupado=false;pintar('erro','não ouvi nada, tenta de novo');}
+    return;
+   }
+   ocupado=false;
+   pintar(r.estado==='pronto'?'pronto':'erro',r.mensagem||'pronto');
+   if(r.estado==='pronto'&&r.tela){
+    var destino=TELAS.filter(function(t){return t.id===r.tela;})[0];
+    if(destino)setTimeout(function(){if(telaAtual==='voz')mostrarBeta(destino);},900);
+   }
+  });
+ }
+ function agir(e){e.stopPropagation();if(e.preventDefault)e.preventDefault();
+  if(ocupado)return; ocupado=true; ultimoToque=Date.now();
+  pintar('ouvindo','ouvindo… fala aí');
+  var x=new XMLHttpRequest();x.open('POST','api/voz',true);x.setRequestHeader('Content-Type','application/json');
+  x.onreadystatechange=function(){if(x.readyState===4)acompanhar(0);};
+  x.onerror=function(){ocupado=false;pintar('erro','sem resposta do notebook');};
+  x.send('{}');}
+ botao.addEventListener('touchend',agir);
+ botao.addEventListener('click',agir);
+}
+
+function postJson(rota,dados,cb){
+ var x=new XMLHttpRequest();x.open('POST',rota,true);x.setRequestHeader('Content-Type','application/json');
+ x.onreadystatechange=function(){if(x.readyState===4){try{cb(JSON.parse(x.responseText));}catch(e){cb(null);}}};
+ x.onerror=function(){cb(null);};
+ x.send(JSON.stringify(dados||{}));
+}
+var deckUltimo={};
+function desenharDeck(){
+ var itens=[];
+ grupos.forEach(function(g){(g.itens||[]).forEach(function(it){itens.push({nome:it.nome,grupo:g.nome});});});
+ var cores=['#00f0ff','#ff00c8','#00ffaa','#ffd400','#b450ff','#ff9a3c'];
+ var grade=itens.slice(0,12).map(function(it,i){
+  return '<button class="deckBtn" data-nome="'+it.nome.replace(/"/g,'&quot;')+'" style="width:23%;height:118px;margin:0 1% 14px 0;float:left;background:rgba(255,255,255,.08);border:2px solid '+cores[i%cores.length]+';border-radius:20px;color:#fff;font-size:25px;font-weight:700;overflow:hidden">'+
+  '<span style="display:block;font-size:40px;color:'+cores[i%cores.length]+'">'+it.nome.charAt(0).toUpperCase()+'</span>'+it.nome+'</button>';
+ }).join('');
+ telaGenerica('STREAM DECK',
+ '<div style="height:545px;overflow:hidden"><div id="deckGrade" style="overflow:hidden;height:410px">'+
+ (grade||'<div style="font-size:30px;opacity:.8;padding:60px 0;text-align:center">sem atalhos ainda<br><span style="font-size:24px;opacity:.7">monta na Central do PC, botão Editar, ou no configurador do notebook</span></div>')+
+ '</div><div id="deckMsg" style="font-size:24px;height:32px;text-align:center;opacity:.85"></div>'+
+ '<div style="text-align:center;margin-top:6px">'+
+ ['deckAnt|anterior|&lt;&lt;','deckPlay|play|&gt;','deckProx|proxima|&gt;&gt;','deckVolMenos|volmenos|−','deckVolMais|volmais|+'].map(function(p){
+  var q=p.split('|');return '<button id="'+q[0]+'" data-cmd="'+q[1]+'" style="width:92px;height:72px;margin:0 10px;background:rgba(255,255,255,.10);border:0;border-radius:18px;color:#fff;font-size:36px">'+q[2]+'</button>';}).join('')+
+ '</div></div>');
+ var btns=document.getElementsByClassName('deckBtn');
+ for(var i=0;i<btns.length;i++)(function(b){
+  function agir(e){e.stopPropagation();if(e.preventDefault)e.preventDefault();
+   var nome=b.getAttribute('data-nome'),agora=Date.now();
+   if(deckUltimo[nome]&&agora-deckUltimo[nome]<1500)return;deckUltimo[nome]=agora;ultimoToque=agora;
+   document.getElementById('deckMsg').textContent='Abrindo '+nome+'…';
+   postJson('api/abrir',{nome:nome},function(r){
+    var m=document.getElementById('deckMsg');if(m)m.textContent=r&&r.ok?('Abriu '+nome):('Não abriu: '+((r&&r.mensagem)||'sem resposta'));});
+  }
+  b.addEventListener('touchend',agir);b.addEventListener('click',agir);
+ })(btns[i]);
+ ['deckAnt','deckPlay','deckProx','deckVolMenos','deckVolMais'].forEach(function(id){
+  var b=document.getElementById(id);if(b)ligar(id,b.getAttribute('data-cmd'));});
+}
+var mesaTocando=false;
+function desenharMesa(){
+ telaGenerica('MESA DE SOM',
+ '<div style="height:545px;overflow:hidden"><div id="mesaLista" style="height:470px;overflow:hidden"><div style="font-size:28px;opacity:.8;text-align:center;padding-top:80px">procurando apps tocando…</div></div>'+
+ '<div style="font-size:21px;opacity:.65;text-align:center;margin-top:10px">mixer do Windows: abaixa nos teus ouvidos, não pro chat da live</div></div>');
+ atualizarMesa();
+}
+function atualizarMesa(){
+ if(telaAtual!=='mesa'||mesaTocando)return;
+ pedir('api/mixer',function(r){
+  var caixa=document.getElementById('mesaLista');if(!caixa||telaAtual!=='mesa')return;
+  var sessoes=(r&&r.sessoes)||[];
+  if(!sessoes.length){caixa.innerHTML='<div style="font-size:30px;opacity:.8;text-align:center;padding-top:100px">nenhum app tocando agora<br><span style="font-size:24px;opacity:.7">abre um som que o canal aparece aqui</span></div>';return;}
+  caixa.innerHTML=sessoes.slice(0,6).map(function(sn){
+   var pct=Math.round((sn.volume||0)*100);
+   return '<div style="height:74px;overflow:hidden;background:rgba(255,255,255,.07);border-radius:16px;margin-bottom:8px;padding:8px 16px;box-sizing:border-box">'+
+   '<div style="float:left;width:230px;font-size:27px;font-weight:700;line-height:58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+sn.processo+'</div>'+
+   '<button class="mesaBtn" data-proc="'+sn.processo+'" data-acao="menos" style="float:left;width:62px;height:58px;background:rgba(255,255,255,.12);border:0;border-radius:14px;color:#fff;font-size:34px">−</button>'+
+   '<div class="mesaBarra" data-proc="'+sn.processo+'" style="float:left;width:520px;height:30px;margin:14px 14px 0;background:rgba(255,255,255,.15);border-radius:15px;overflow:hidden"><div style="height:30px;width:'+pct+'%;background:'+(sn.mudo?'#666':'#00f0ff')+'"></div></div>'+
+   '<button class="mesaBtn" data-proc="'+sn.processo+'" data-acao="mais" style="float:left;width:62px;height:58px;background:rgba(255,255,255,.12);border:0;border-radius:14px;color:#fff;font-size:34px">+</button>'+
+   '<div style="float:left;width:86px;text-align:center;font-size:26px;line-height:58px">'+pct+'%</div>'+
+   '<button class="mesaBtn" data-proc="'+sn.processo+'" data-acao="mudo" data-mudo="'+(sn.mudo?'1':'0')+'" style="float:right;width:96px;height:58px;background:'+(sn.mudo?'#ff3355':'rgba(255,255,255,.12)')+';border:0;border-radius:14px;color:#fff;font-size:22px;font-weight:700">'+(sn.mudo?'MUDO':'MUTE')+'</button></div>';
+  }).join('');
+  var barras=caixa.getElementsByClassName('mesaBarra');
+  for(var i=0;i<barras.length;i++)(function(barra){
+   function agir(e){e.stopPropagation();if(e.preventDefault)e.preventDefault();ultimoToque=Date.now();
+    var cx=e.changedTouches?e.changedTouches[0].clientX:e.clientX;
+    var r=barra.getBoundingClientRect();
+    var nivel=Math.max(0,Math.min(1,(cx-r.left)/r.width));
+    mesaTocando=true;
+    postJson('api/mixer',{processo:barra.getAttribute('data-proc'),volume:nivel},function(){mesaTocando=false;atualizarMesa();});
+   }
+   barra.addEventListener('touchend',agir);barra.addEventListener('click',agir);
+  })(barras[i]);
+  var btns=caixa.getElementsByClassName('mesaBtn');
+  for(var j=0;j<btns.length;j++)(function(b){
+   function agir(e){e.stopPropagation();if(e.preventDefault)e.preventDefault();ultimoToque=Date.now();
+    var proc=b.getAttribute('data-proc'),acao=b.getAttribute('data-acao');
+    mesaTocando=true;
+    if(acao==='mudo'){postJson('api/mixer',{processo:proc,mudo:b.getAttribute('data-mudo')!=='1'},function(){mesaTocando=false;atualizarMesa();});return;}
+    pedir('api/mixer',function(rr){
+     var atual=((rr&&rr.sessoes)||[]).filter(function(x){return x.processo===proc;})[0];
+     var nivel=Math.max(0,Math.min(1,((atual&&atual.volume)||0)+(acao==='mais'?0.1:-0.1)));
+     postJson('api/mixer',{processo:proc,volume:nivel},function(){mesaTocando=false;atualizarMesa();});
+    });
+   }
+   b.addEventListener('touchend',agir);b.addEventListener('click',agir);
+  })(btns[j]);
  });
+}
+setInterval(atualizarMesa,3000);
+var etsEstado={};
+function desenharEts(){
+ var botoes=[['motor','Motor'],['freio','Freio estacion.'],['luzes','Luzes'],['farol','Farol alto'],
+             ['limpador','Limpador'],['buzina','Buzina'],['reboque','Reboque'],['camera','Câmera']];
+ telaGenerica('ETS2',
+ '<div style="height:545px;overflow:hidden"><div id="etsFoco" style="font-size:26px;text-align:center;height:36px;opacity:.9">conferindo o jogo…</div>'+
+ '<div style="overflow:hidden;margin-top:14px">'+botoes.map(function(b){
+  return '<button class="etsBtn" data-acao="'+b[0]+'" style="width:23%;height:170px;margin:0 1% 16px 0;float:left;background:rgba(255,255,255,.08);border:2px solid #ffd400;border-radius:22px;color:#fff;font-size:29px;font-weight:800">'+b[1]+'</button>';}).join('')+
+ '</div><div id="etsMsg" style="font-size:24px;text-align:center;height:34px;opacity:.85">destaque é estimativa do toque, não leitura do jogo</div></div>');
+ function foco(){
+  if(telaAtual!=='ets')return;
+  pedir('api/ets',function(r){var e=document.getElementById('etsFoco');
+   if(e)e.textContent=r&&r.foco?'🚛 ETS2 em foco — pode apertar':'⚠ ETS2 não está em foco no PC';});
+ }
+ foco(); setTimeout(foco,3000);
+ var btns=document.getElementsByClassName('etsBtn');
+ for(var i=0;i<btns.length;i++)(function(b){
+  var ultimo=0;
+  function agir(e){e.stopPropagation();if(e.preventDefault)e.preventDefault();
+   var agora=Date.now();if(agora-ultimo<500)return;ultimo=agora;ultimoToque=agora;
+   var acao=b.getAttribute('data-acao');
+   postJson('api/ets',{acao:acao},function(r){
+    var m=document.getElementById('etsMsg');
+    if(r&&r.ok){etsEstado[acao]=!etsEstado[acao];
+     b.style.background=etsEstado[acao]?'rgba(255,212,0,.35)':'rgba(255,255,255,.08)';
+     if(m)m.textContent='ok · destaque é estimativa do toque';}
+    else if(m)m.textContent=(r&&r.mensagem)||'sem resposta do notebook';
+    foco();
+   });
+  }
+  b.addEventListener('touchend',agir);b.addEventListener('click',agir);
+ })(btns[i]);
 }
 
 function mostrarBeta(t){
  telaAtual=t.id;
  document.getElementById('betaTitulo').textContent=t.nome;
  document.getElementById('betaSub').textContent=t.sub+' · beta — em construção';
- document.getElementById('betaGrade').innerHTML=''; if(t.id==='stats'){desenharStats();setTimeout(atualizarStats,50);} if(t.id==='mucia'){desenharMucia();} if(t.id==='clima'){desenharClima();} if(t.id==='spotify'){desenharSpotify();} if(t.id==='mapa'){desenharMapa();} if(t.id==='agenda'){desenharAgenda();} if(t.id==='voz'){desenharVoz();}
+ document.getElementById('betaGrade').innerHTML=''; if(t.id==='stats'){desenharStats();} if(t.id==='mucia'){desenharMucia();} if(t.id==='clima'){desenharClima();} if(t.id==='spotify'){desenharSpotify();} if(t.id==='mapa'){desenharMapa();} if(t.id==='agenda'){desenharAgenda();} if(t.id==='voz'){desenharVoz();} if(t.id==='deck'){desenharDeck();} if(t.id==='mesa'){desenharMesa();} if(t.id==='ets'){desenharEts();}
  document.getElementById('beta').style.display='block';
  document.getElementById('inicial').style.display='none';
  document.getElementById('central').style.display='none';

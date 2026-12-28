@@ -387,6 +387,84 @@ public static class VolumeDoSpotify {
         }
         return mexeu;
     }
+
+    // Mesa de som (v9.51): mesmo loop, sem filtro de processo.
+    public static string Listar() {
+        var sb = new System.Text.StringBuilder();
+        var vistos = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var enumerador = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+        IMMDeviceCollection dispositivos;
+        if (enumerador.EnumAudioEndpoints(0, 1, out dispositivos) != 0) return "";
+        uint totalDispositivos; dispositivos.GetCount(out totalDispositivos);
+        for (uint d = 0; d < totalDispositivos; d++) {
+            IMMDevice dispositivo;
+            if (dispositivos.Item(d, out dispositivo) != 0) continue;
+            Guid iid = typeof(IAudioSessionManager2).GUID; object obj;
+            if (dispositivo.Activate(ref iid, 23, IntPtr.Zero, out obj) != 0) continue;
+            var gerente = (IAudioSessionManager2)obj;
+            IAudioSessionEnumerator sessoes;
+            if (gerente.GetSessionEnumerator(out sessoes) != 0) continue;
+            int total; sessoes.GetCount(out total);
+            for (int i = 0; i < total; i++) {
+                IAudioSessionControl sessao;
+                if (sessoes.GetSession(i, out sessao) != 0) continue;
+                var sessao2 = sessao as IAudioSessionControl2;
+                if (sessao2 == null) continue;
+                if (sessao2.IsSystemSoundsSession() == 0) continue;
+                uint pid;
+                if (sessao2.GetProcessId(out pid) != 0 || pid == 0) continue;
+                string nome;
+                try { nome = Process.GetProcessById((int)pid).ProcessName; } catch { continue; }
+                if (vistos.Contains(nome)) continue;
+                var volume = sessao as ISimpleAudioVolume;
+                if (volume == null) continue;
+                float atual; bool mudo;
+                if (volume.GetMasterVolume(out atual) != 0) continue;
+                volume.GetMute(out mudo);
+                vistos.Add(nome);
+                sb.Append(nome).Append('|')
+                  .Append(atual.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))
+                  .Append('|').Append(mudo ? "1" : "0").Append('\n');
+            }
+        }
+        return sb.ToString();
+    }
+    // mudoFlag: -1 nao mexe, 0 desmuta, 1 muta. nivel <0 nao mexe no volume.
+    public static bool Definir(string processo, float nivel, int mudoFlag) {
+        if (nivel > 1f) nivel = 1f;
+        var enumerador = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+        IMMDeviceCollection dispositivos;
+        if (enumerador.EnumAudioEndpoints(0, 1, out dispositivos) != 0) return false;
+        uint totalDispositivos; dispositivos.GetCount(out totalDispositivos);
+        bool mexeu = false;
+        for (uint d = 0; d < totalDispositivos; d++) {
+            IMMDevice dispositivo;
+            if (dispositivos.Item(d, out dispositivo) != 0) continue;
+            Guid iid = typeof(IAudioSessionManager2).GUID; object obj;
+            if (dispositivo.Activate(ref iid, 23, IntPtr.Zero, out obj) != 0) continue;
+            var gerente = (IAudioSessionManager2)obj;
+            IAudioSessionEnumerator sessoes;
+            if (gerente.GetSessionEnumerator(out sessoes) != 0) continue;
+            int total; sessoes.GetCount(out total);
+            for (int i = 0; i < total; i++) {
+                IAudioSessionControl sessao;
+                if (sessoes.GetSession(i, out sessao) != 0) continue;
+                var sessao2 = sessao as IAudioSessionControl2;
+                if (sessao2 == null) continue;
+                if (sessao2.IsSystemSoundsSession() == 0) continue;
+                uint pid;
+                if (sessao2.GetProcessId(out pid) != 0 || pid == 0) continue;
+                string nome;
+                try { nome = Process.GetProcessById((int)pid).ProcessName; } catch { continue; }
+                if (!nome.Equals(processo, StringComparison.OrdinalIgnoreCase)) continue;
+                var volume = sessao as ISimpleAudioVolume;
+                if (volume == null) continue;
+                if (mudoFlag >= 0 && volume.SetMute(mudoFlag == 1, IntPtr.Zero) == 0) mexeu = true;
+                if (nivel >= 0f && volume.SetMasterVolume(nivel, IntPtr.Zero) == 0) mexeu = true;
+            }
+        }
+        return mexeu;
+    }
 }
 "@
         $script:VolumeSpotifyPronto = $true
@@ -643,24 +721,31 @@ function Estado-Clima {
 }
 
 # Central do PC: stats e abertura de programas da lista local (atalhos.json)
+# v9.50: rapidos (cpu/ram/gpu/rede) cache 2,5s alinhado ao polling de 3s;
+# lentos (discos/bateria/wifi/ligadoHoras/ping) cache 60s.
 $script:PcCache = $null
 $script:PcCacheQuando = [DateTime]::MinValue
+$script:PcLento = $null
+$script:PcLentoQuando = [DateTime]::MinValue
 $script:RedeAnterior = $null
 $script:RedeQuando = [DateTime]::MinValue
 function Estado-Pc {
-    if ($script:PcCache -and ((Get-Date) - $script:PcCacheQuando).TotalSeconds -lt 2) {
+    $agoraPc = Get-Date
+    if ($script:PcCache -and ($agoraPc - $script:PcCacheQuando).TotalSeconds -lt 2.5) {
         return $script:PcCache
     }
     $cpu = $null; $ramUsada = $null; $ramTotal = $null; $gpu = $null
-    $redeDown = $null; $redeUp = $null; $ping = $null; $bateria = $null
+    $redeDown = $null; $redeUp = $null; $ligadoHoras = $null
     try {
         $proc = Get-CimInstance Win32_Processor -ErrorAction Stop | Select-Object -First 1
         if ($null -ne $proc.LoadPercentage) { $cpu = [int]$proc.LoadPercentage }
     } catch {}
     try {
+        # Uma leitura so do OperatingSystem: RAM e tempo ligado juntos.
         $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
         $ramTotal = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
         $ramUsada = [math]::Round(($os.TotalVisibleMemorySize - $os.FreePhysicalMemory) / 1MB, 1)
+        $ligadoHoras = [math]::Round(($agoraPc - $os.LastBootUpTime).TotalHours, 1)
     } catch {}
     try {
         $amostras = (Get-Counter '\GPU Engine(*engtype_3D)\Utilization Percentage' -ErrorAction Stop).CounterSamples
@@ -672,49 +757,55 @@ function Estado-Pc {
             Where-Object { $_.ReceivedBytes -gt 0 }
         $recebido = ($stats | Measure-Object -Property ReceivedBytes -Sum).Sum
         $enviado = ($stats | Measure-Object -Property SentBytes -Sum).Sum
-        $agora = Get-Date
-        if ($script:RedeAnterior -and ($agora - $script:RedeQuando).TotalSeconds -gt 0) {
-            $seg = ($agora - $script:RedeQuando).TotalSeconds
+        if ($script:RedeAnterior -and ($agoraPc - $script:RedeQuando).TotalSeconds -gt 0) {
+            $seg = ($agoraPc - $script:RedeQuando).TotalSeconds
             $redeDown = [math]::Round((($recebido - $script:RedeAnterior[0]) * 8 / $seg) / 1MB, 1)
             $redeUp = [math]::Round((($enviado - $script:RedeAnterior[1]) * 8 / $seg) / 1MB, 1)
             if ($redeDown -lt 0) { $redeDown = 0 }
             if ($redeUp -lt 0) { $redeUp = 0 }
         }
         $script:RedeAnterior = @($recebido, $enviado)
-        $script:RedeQuando = $agora
+        $script:RedeQuando = $agoraPc
     } catch {}
-    try {
-        $resposta = Test-Connection -ComputerName '1.1.1.1' -Count 1 -ErrorAction Stop |
-            Select-Object -First 1
-        if ($resposta) { $ping = [int]$resposta.ResponseTime }
-    } catch {}
-    try {
-        $bat = Get-CimInstance Win32_Battery -ErrorAction Stop | Select-Object -First 1
-        if ($bat -and $null -ne $bat.EstimatedChargeRemaining) {
-            $bateria = [int]$bat.EstimatedChargeRemaining
+    if (-not $script:PcLento -or ($agoraPc - $script:PcLentoQuando).TotalSeconds -ge 60) {
+        $ping = $null; $bateria = $null; $wifi = $null; $discos = @()
+        try {
+            $pinger = New-Object System.Net.NetworkInformation.Ping
+            $resposta = $pinger.Send('1.1.1.1', 300)
+            if ($resposta.Status -eq 'Success') { $ping = [int]$resposta.RoundtripTime }
+            $pinger.Dispose()
+        } catch {}
+        try {
+            $bat = Get-CimInstance Win32_Battery -ErrorAction Stop | Select-Object -First 1
+            if ($bat -and $null -ne $bat.EstimatedChargeRemaining) {
+                $bateria = [int]$bat.EstimatedChargeRemaining
+            }
+        } catch {}
+        try {
+            foreach ($ld in (Get-CimInstance Win32_LogicalDisk -ErrorAction Stop | Where-Object { $_.Size -gt 0 })) {
+                $discos += @{ letra = ([string]$ld.DeviceID).TrimEnd(':'); livre = [math]::Round($ld.FreeSpace / 1GB); total = [math]::Round($ld.Size / 1GB) }
+            }
+        } catch {}
+        try {
+            $saida = (netsh wlan show interfaces) -join "`n"
+            if ($saida -match '(\d+)%') { $wifi = [int]$Matches[1] }
+        } catch {}
+        $script:PcLento = @{
+            ping = $ping; bateria = $bateria; wifi = $wifi; discos = $discos
+            ligadoHoras = $ligadoHoras
         }
-    } catch {}
-    $discoLivre = $null; $discoTotal = $null; $ligadoHoras = $null; $wifi = $null
-    $discos = @()
-    try {
-        foreach ($ld in (Get-CimInstance Win32_LogicalDisk -ErrorAction Stop | Where-Object { $_.Size -gt 0 })) {
-            $discos += @{ letra = ([string]$ld.DeviceID).TrimEnd(':'); livre = [math]::Round($ld.FreeSpace / 1GB); total = [math]::Round($ld.Size / 1GB) }
-        }
-    } catch {}
-    try {
-        $os2 = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
-        $ligadoHoras = [math]::Round(((Get-Date) - $os2.LastBootUpTime).TotalHours, 1)
-    } catch {}
-    try {
-        $saida = (netsh wlan show interfaces) -join "`n"
-        if ($saida -match '(\d+)%') { $wifi = [int]$Matches[1] }
-    } catch {}
+        $script:PcLentoQuando = $agoraPc
+    }
+    $lento = $script:PcLento
     $script:PcCache = @{
         cpu = $cpu; ramUsada = $ramUsada; ramTotal = $ramTotal; gpu = $gpu
-        redeDown = $redeDown; redeUp = $redeUp; ping = $ping; bateria = $bateria
-        discoLivre = $discoLivre; discoTotal = $discoTotal; discos = $discos; ligadoHoras = $ligadoHoras; wifi = $wifi
+        redeDown = $redeDown; redeUp = $redeUp
+        ping = $lento.ping; bateria = $lento.bateria
+        discoLivre = $null; discoTotal = $null; discos = $lento.discos
+        ligadoHoras = $(if ($null -ne $ligadoHoras) { $ligadoHoras } else { $lento.ligadoHoras })
+        wifi = $lento.wifi
     }
-    $script:PcCacheQuando = Get-Date
+    $script:PcCacheQuando = $agoraPc
     return $script:PcCache
 }
 
@@ -795,6 +886,238 @@ function Salvar-Atalhos($Dados) {
     }
 }
 
+
+# ---------------------------------------------------------------------------
+# v9.51: creditos, voz, mixer, ETS2, abrir Spotify, tiles do mapa
+# ---------------------------------------------------------------------------
+function Garantir-Creditos {
+    $arqJson = Join-Path $Pasta 'creditos.json'
+    if (-not (Test-Path -LiteralPath $arqJson)) {
+        try {
+            $semente = [ordered]@{
+                mucia  = [ordered]@{ percentual = 20; fonte = 'manual'; atualizado = '2026-12-27'; reset = '03/01 12:27' }
+                gemini = [ordered]@{ percentual = $null; fonte = 'sem leitura'; atualizado = $null; reset = $null }
+                claude = [ordered]@{ percentual = $null; fonte = 'sem leitura'; atualizado = $null; reset = $null }
+            }
+            # creditos.txt antigo, se existir, manda no valor da Mucia.
+            $arqTxt = Join-Path $Pasta 'creditos.txt'
+            if (Test-Path -LiteralPath $arqTxt) {
+                try { $semente.mucia.percentual = [int](Get-Content $arqTxt -Raw).Trim() } catch {}
+            }
+            Set-Content -LiteralPath $arqJson -Value ($semente | ConvertTo-Json -Depth 4) -Encoding UTF8
+        } catch {}
+    }
+    return $arqJson
+}
+function Ler-Creditos {
+    $arqJson = Garantir-Creditos
+    $ias = @{
+        mucia  = @{ percentual = $null; fonte = 'sem leitura'; atualizado = $null; reset = $null }
+        gemini = @{ percentual = $null; fonte = 'sem leitura'; atualizado = $null; reset = $null }
+        claude = @{ percentual = $null; fonte = 'sem leitura'; atualizado = $null; reset = $null }
+    }
+    try {
+        $dados = Get-Content -LiteralPath $arqJson -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($nome in @('mucia','gemini','claude')) {
+            $item = $dados.$nome
+            if ($item) {
+                if ($null -ne $item.percentual) { $ias[$nome].percentual = [int]$item.percentual }
+                if ($item.fonte) { $ias[$nome].fonte = [string]$item.fonte }
+                if ($item.atualizado) { $ias[$nome].atualizado = [string]$item.atualizado }
+                if ($item.reset) { $ias[$nome].reset = [string]$item.reset }
+            }
+        }
+    } catch {}
+    return $ias
+}
+function Salvar-Credito($Dados) {
+    try {
+        $ia = ([string]$Dados.ia).Trim().ToLower()
+        if ($ia -notin @('mucia','gemini','claude')) { return @{ ok = $false; mensagem = 'ia desconhecida' } }
+        $arqJson = Garantir-Creditos
+        $atual = Get-Content -LiteralPath $arqJson -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($null -ne $Dados.percentual) {
+            $pct = [int]$Dados.percentual
+            if ($pct -lt 0) { $pct = 0 }; if ($pct -gt 100) { $pct = 100 }
+            $atual.$ia.percentual = $pct
+        }
+        $atual.$ia.fonte = 'manual'
+        $atual.$ia.atualizado = (Get-Date -Format 'yyyy-MM-dd')
+        if ($Dados.reset) { $atual.$ia.reset = [string]$Dados.reset }
+        Set-Content -LiteralPath $arqJson -Value ($atual | ConvertTo-Json -Depth 4) -Encoding UTF8
+        return @{ ok = $true; mensagem = 'credito atualizado' }
+    } catch { return @{ ok = $false; mensagem = 'nao consegui salvar' } }
+}
+
+$script:VozOuvindoAte = [DateTime]::MinValue
+function Gravar-VozStatus($Estado, $Mensagem, $Acao, $Tela) {
+    try {
+        $obj = [ordered]@{ estado = $Estado; mensagem = $Mensagem; acao = $Acao; tela = $Tela
+                           quando = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') }
+        Set-Content -LiteralPath (Join-Path $Pasta 'voz-status.json') `
+            -Value ($obj | ConvertTo-Json) -Encoding UTF8
+    } catch {}
+}
+function Iniciar-Voz {
+    if ((Get-Date) -lt $script:VozOuvindoAte) {
+        return @{ ok = $false; mensagem = 'ja estou ouvindo' }
+    }
+    $scriptVoz = Join-Path $Pasta 'voz.ps1'
+    if (-not (Test-Path -LiteralPath $scriptVoz)) {
+        Gravar-VozStatus 'erro' 'voz.ps1 nao esta na pasta do monitorzinho' $null $null
+        return @{ ok = $false; mensagem = 'voz.ps1 ausente' }
+    }
+    Gravar-VozStatus 'ouvindo' 'fala ai' $null $null
+    $script:VozOuvindoAte = (Get-Date).AddSeconds(15)
+    try {
+        Start-Process powershell.exe -WindowStyle Hidden -ArgumentList `
+            '-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $scriptVoz + '"'),'-Porta',$Porta
+        return @{ ok = $true; mensagem = 'ouvindo' }
+    } catch {
+        $script:VozOuvindoAte = [DateTime]::MinValue
+        Gravar-VozStatus 'erro' 'nao consegui iniciar a escuta' $null $null
+        return @{ ok = $false; mensagem = 'nao consegui iniciar a escuta' }
+    }
+}
+function Ler-VozStatus {
+    $arq = Join-Path $Pasta 'voz-status.json'
+    if (Test-Path -LiteralPath $arq) {
+        try { return (Get-Content -LiteralPath $arq -Raw -Encoding UTF8 | ConvertFrom-Json) } catch {}
+    }
+    return @{ estado = 'pronto'; mensagem = 'toca e fala um comando'; acao = $null; tela = $null }
+}
+
+function Estado-Mixer {
+    $sessoes = @()
+    try {
+        if (Preparar-VolumeSpotify) {
+            $texto = [VolumeDoSpotify]::Listar()
+            foreach ($linha in ($texto -split "`n")) {
+                $partes = $linha.Trim() -split '\|'
+                if ($partes.Count -eq 3 -and $partes[0]) {
+                    $sessoes += @{ processo = $partes[0]
+                                   volume = [double]::Parse($partes[1], [System.Globalization.CultureInfo]::InvariantCulture)
+                                   mudo = ($partes[2] -eq '1') }
+                }
+            }
+        }
+    } catch {}
+    return @{ sessoes = @($sessoes) }
+}
+function Definir-Mixer($Dados) {
+    try {
+        $processo = ([string]$Dados.processo).Trim()
+        if (-not $processo) { return @{ ok = $false; mensagem = 'sem processo' } }
+        # Whitelist implicita: so processo com sessao ativa agora.
+        $ativos = @((Estado-Mixer).sessoes | ForEach-Object { $_.processo })
+        if ($processo -notin $ativos) { return @{ ok = $false; mensagem = 'app nao esta tocando' } }
+        $nivel = -1.0; $mudoFlag = -1
+        if ($null -ne $Dados.volume) {
+            $nivel = [double]$Dados.volume
+            if ($nivel -lt 0) { $nivel = 0 }; if ($nivel -gt 1) { $nivel = 1 }
+        }
+        if ($null -ne $Dados.mudo) { $mudoFlag = $(if ($Dados.mudo) { 1 } else { 0 }) }
+        if (-not (Preparar-VolumeSpotify)) { return @{ ok = $false; mensagem = 'mixer indisponivel' } }
+        $ok = [VolumeDoSpotify]::Definir($processo, [float]$nivel, [int]$mudoFlag)
+        return @{ ok = [bool]$ok; mensagem = $(if ($ok) { 'ok' } else { 'nao mexeu' }) }
+    } catch { return @{ ok = $false; mensagem = 'falha no mixer' } }
+}
+
+# ETS2: tabela acao->VK ajustavel em ets.json local (fora do GitHub).
+# Padroes do jogo; se ele remapeou pro G29, edita o ets.json sem nova versao.
+function Tabela-Ets {
+    $padrao = [ordered]@{
+        motor = 0x45; freio = 0x20; luzes = 0x4C; farol = 0x4B
+        limpador = 0x50; buzina = 0x48; reboque = 0x54; camera = 0x43
+    }
+    $arq = Join-Path $Pasta 'ets.json'
+    if (-not (Test-Path -LiteralPath $arq)) {
+        try { Set-Content -LiteralPath $arq -Value ($padrao | ConvertTo-Json) -Encoding UTF8 } catch {}
+        return $padrao
+    }
+    try {
+        $dados = Get-Content -LiteralPath $arq -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($chave in @($padrao.Keys)) {
+            if ($null -ne $dados.$chave) { $padrao[$chave] = [int]$dados.$chave }
+        }
+    } catch {}
+    return $padrao
+}
+try {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class MonitorzinhoFoco {
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+}
+"@
+} catch {}
+function Ets-EmFoco {
+    try {
+        $hwnd = [MonitorzinhoFoco]::GetForegroundWindow()
+        if ($hwnd -eq [IntPtr]::Zero) { return $false }
+        $pidFoco = [uint32]0
+        [void][MonitorzinhoFoco]::GetWindowThreadProcessId($hwnd, [ref]$pidFoco)
+        if ($pidFoco -eq 0) { return $false }
+        $proc = Get-Process -Id $pidFoco -ErrorAction SilentlyContinue
+        return ($null -ne $proc -and $proc.ProcessName -eq 'eurotrucks2')
+    } catch { return $false }
+}
+function Apertar-Tecla([int]$Codigo) {
+    [MonitorzinhoTeclas]::keybd_event([byte]$Codigo, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 60
+    [MonitorzinhoTeclas]::keybd_event([byte]$Codigo, 0, 2, [UIntPtr]::Zero)
+}
+function Executar-Ets([string]$Acao) {
+    $tabela = Tabela-Ets
+    if (-not $tabela.Contains($Acao)) { return @{ ok = $false; mensagem = 'acao desconhecida' } }
+    if (-not (Ets-EmFoco)) {
+        return @{ ok = $false; mensagem = 'ETS2 nao esta em foco no PC'; foco = $false }
+    }
+    try {
+        Apertar-Tecla ([int]$tabela[$Acao])
+        return @{ ok = $true; mensagem = 'ok'; foco = $true }
+    } catch { return @{ ok = $false; mensagem = 'falha ao apertar a tecla'; foco = $true } }
+}
+
+function Abrir-Spotify {
+    # 1) atalho da whitelist dele, se existir; 2) instalacao padrao conhecida.
+    $tentativa = Abrir-Atalho 'Spotify'
+    if ($tentativa.ok) { return $tentativa }
+    $candidatos = @(
+        (Join-Path $env:APPDATA 'Spotify\Spotify.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\Spotify.exe')
+    )
+    foreach ($exe in $candidatos) {
+        if (Test-Path -LiteralPath $exe) {
+            try { Start-Process -FilePath $exe -ErrorAction Stop
+                  return @{ ok = $true; mensagem = 'abrindo o Spotify' } } catch {}
+        }
+    }
+    try { Start-Process 'spotify:' -ErrorAction Stop
+          return @{ ok = $true; mensagem = 'abrindo o Spotify' } } catch {}
+    return @{ ok = $false; mensagem = 'nao achei o Spotify no notebook' }
+}
+
+$script:TilesDisparado = $false
+function Garantir-TilesMapa {
+    $meta = Join-Path $Pasta 'mapa-tiles\meta.json'
+    if (Test-Path -LiteralPath $meta) { return 'pronto' }
+    $mapa = Join-Path $Pasta 'mapa.jpg'
+    $gerador = Join-Path $Pasta 'gerar-tiles-mapa.ps1'
+    if (-not (Test-Path -LiteralPath $mapa)) { return 'sem-mapa' }
+    if (-not $script:TilesDisparado -and (Test-Path -LiteralPath $gerador)) {
+        $script:TilesDisparado = $true
+        try {
+            Start-Process powershell.exe -WindowStyle Hidden -ArgumentList `
+                '-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $gerador + '"')
+            Registrar-Log 'gerando tiles do mapa a partir do mapa.jpg'
+        } catch {}
+    }
+    return 'gerando'
+}
+
 function Atender-Pedido($Stream, $Pedido) {
     $caminho = [System.Uri]::UnescapeDataString($Pedido.Caminho)
 
@@ -835,44 +1158,56 @@ function Atender-Pedido($Stream, $Pedido) {
     }
 
     if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/creditos') {
-        # Creditos das IAs: sem API publica verificavel de uso no plano
-        # pessoal, os valores sao manuais/estimados em creditos.json
-        # (arquivo local, fora do GitHub e fora do auto-update):
-        # {"mucia":{"percentual":0,"fonte":"manual","atualizado":"2026-12-27"},
-        #  "gemini":{"percentual":null,"fonte":"manual/estimado"},
-        #  "claude":{"percentual":null,"fonte":"manual/estimado"}}
-        # Compatibilidade: creditos.txt antigo alimenta so a Mucia.
-        $ias = @{
-            mucia  = @{ percentual = $null; fonte = 'manual'; atualizado = $null }
-            gemini = @{ percentual = $null; fonte = 'manual/estimado'; atualizado = $null }
-            claude = @{ percentual = $null; fonte = 'manual/estimado'; atualizado = $null }
-        }
-        $arqJson = Join-Path $Pasta 'creditos.json'
-        if (Test-Path $arqJson) {
-            try {
-                $dados = Get-Content $arqJson -Raw | ConvertFrom-Json
-                foreach ($nome in @('mucia','gemini','claude')) {
-                    $item = $dados.$nome
-                    if ($item) {
-                        if ($null -ne $item.percentual) { $ias[$nome].percentual = [int]$item.percentual }
-                        if ($item.fonte) { $ias[$nome].fonte = [string]$item.fonte }
-                        if ($item.atualizado) { $ias[$nome].atualizado = [string]$item.atualizado }
-                    }
-                }
-            } catch {}
-        }
-        if ($null -eq $ias.mucia.percentual) {
-            $arqCred = Join-Path $Pasta 'creditos.txt'
-            if (Test-Path $arqCred) { try { $ias.mucia.percentual = [int](Get-Content $arqCred -Raw).Trim() } catch {} }
-        }
+        $ias = Ler-Creditos
         Enviar-Json $stream 200 @{
             percentual = $ias.mucia.percentual
             mucia = $ias.mucia; gemini = $ias.gemini; claude = $ias.claude
         }
         return
     }
+    if ($Pedido.Metodo -eq 'POST' -and $caminho -eq '/api/creditos') {
+        $resultado = @{ ok = $false; mensagem = 'dados invalidos' }
+        try { $resultado = Salvar-Credito ($Pedido.Corpo | ConvertFrom-Json) } catch {}
+        Enviar-Json $stream $(if ($resultado.ok) { 200 } else { 409 }) $resultado
+        return
+    }
     if ($Pedido.Metodo -eq 'POST' -and $caminho -eq '/api/voz') {
-        Enviar-Json $stream 200 @{ ok = $true }
+        $resultado = Iniciar-Voz
+        Enviar-Json $stream $(if ($resultado.ok) { 200 } else { 409 }) $resultado
+        return
+    }
+    if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/voz/status') {
+        Enviar-Json $stream 200 (Ler-VozStatus)
+        return
+    }
+    if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/mixer') {
+        Enviar-Json $Stream 200 (Estado-Mixer)
+        return
+    }
+    if ($Pedido.Metodo -eq 'POST' -and $caminho -eq '/api/mixer') {
+        $resultado = @{ ok = $false; mensagem = 'dados invalidos' }
+        try { $resultado = Definir-Mixer ($Pedido.Corpo | ConvertFrom-Json) } catch {}
+        Enviar-Json $stream $(if ($resultado.ok) { 200 } else { 409 }) $resultado
+        return
+    }
+    if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/ets') {
+        Enviar-Json $Stream 200 @{ foco = [bool](Ets-EmFoco) }
+        return
+    }
+    if ($Pedido.Metodo -eq 'POST' -and $caminho -eq '/api/ets') {
+        $acao = ''
+        try { $acao = ([string](($Pedido.Corpo | ConvertFrom-Json).acao)).Trim().ToLower() } catch {}
+        $resultado = Executar-Ets $acao
+        Enviar-Json $stream $(if ($resultado.ok) { 200 } else { 409 }) $resultado
+        return
+    }
+    if ($Pedido.Metodo -eq 'POST' -and $caminho -eq '/api/spotify/abrir') {
+        $resultado = Abrir-Spotify
+        Enviar-Json $stream $(if ($resultado.ok) { 200 } else { 409 }) $resultado
+        return
+    }
+    if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/mapa/status') {
+        Enviar-Json $Stream 200 @{ estado = (Garantir-TilesMapa) }
         return
     }
     if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/pc') {
@@ -915,6 +1250,29 @@ function Atender-Pedido($Stream, $Pedido) {
         return
     }
 
+    # Mapa GTA 6 (v9.50): tiles leves gerados no notebook a partir de
+    # mapa.jpg local (imagem nunca vai pro GitHub). Rota estrita.
+    if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/mapa-tiles/meta.json') { [void](Garantir-TilesMapa) }
+    if ($Pedido.Metodo -eq 'GET' -and $caminho -match '^/mapa-tiles/(z[0-2]/\d+_\d+\.jpg|meta\.json)$') {
+        $relTile = $Matches[1].Replace('/', '\')
+        $arqTile = Join-Path (Join-Path $Pasta 'mapa-tiles') $relTile
+        if (Test-Path -LiteralPath $arqTile -PathType Leaf) {
+            $tipoTile = 'image/jpeg'
+            if ($relTile -eq 'meta.json') { $tipoTile = 'application/json; charset=utf-8' }
+            Enviar-Resposta $Stream 200 $tipoTile ([System.IO.File]::ReadAllBytes($arqTile)) ''
+        } else {
+            Enviar-Resposta $Stream 404 'text/plain; charset=utf-8' `
+                ([System.Text.Encoding]::UTF8.GetBytes('tile nao encontrado')) ''
+        }
+        return
+    }
+    if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/mapa.jpg') {
+        # A imagem fonte fica so no notebook; o tablet ve apenas tiles.
+        Enviar-Resposta $Stream 404 'text/plain; charset=utf-8' `
+            ([System.Text.Encoding]::UTF8.GetBytes('Arquivo nao encontrado')) ''
+        return
+    }
+
     if ($Pedido.Metodo -ne 'GET') {
         Enviar-Json $Stream 404 @{ ok = $false; erro = 'rota nao encontrada' }
         return
@@ -929,7 +1287,9 @@ function Atender-Pedido($Stream, $Pedido) {
     $relativo = $caminho.TrimStart('/').Replace('/', '\')
     $completo = [System.IO.Path]::GetFullPath((Join-Path $PastaCompleta $relativo))
     $extensao = [System.IO.Path]::GetExtension($completo).ToLower()
-    if (-not $completo.StartsWith($PastaCompleta + '\') -or
+    $nomeArquivo = [System.IO.Path]::GetFileName($completo).ToLower()
+    if ($nomeArquivo -in @('creditos.json','ets.json','voz-status.json','atalhos.json','album.txt','localizacao.txt','creditos.txt') -or
+        -not $completo.StartsWith($PastaCompleta + '\') -or
         $extensao -notin $ExtensoesPermitidas -or
         -not (Test-Path -LiteralPath $completo -PathType Leaf)) {
         Enviar-Resposta $Stream 404 'text/plain; charset=utf-8' `
@@ -991,6 +1351,8 @@ try {
 }
 
 Registrar-Log ('no ar na porta ' + $Porta + ' (processo ' + $PID + ')')
+try { [void](Garantir-Creditos) } catch {}
+try { [void](Garantir-TilesMapa) } catch {}
 
 # auto-update: confere o GitHub ao ligar e a cada 15 minutos, escondido.
 # So dispara depois que a porta abriu: antes, o atualizador podia
