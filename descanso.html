@@ -94,8 +94,8 @@ body.tema-streamer .gTitulo{color:#bf94ff}body.tema-streamer .gLinha{background:
 body.tema-gta .gTitulo{color:#ff71ce}body.tema-gta .gLinha{background:#01cdfe}
 body.tema-ets .gTitulo{color:#ff9a3c}body.tema-ets .gLinha{background:#ffb020}
 body.tema-soulframe .gTitulo{color:#2ee6c8}body.tema-soulframe .gLinha{background:#2ee6c8}
-#trilho{position:absolute;left:0;top:0;bottom:0;width:132px;background:rgba(10,12,18,.92);border-right:1px solid rgba(255,255,255,.14);display:none;z-index:20;text-align:center;padding-top:54px;box-sizing:border-box}
-#trilho button{display:block;width:104px;height:92px;margin:0 auto 12px;background:rgba(255,255,255,.06);border:2px solid transparent;border-radius:20px;color:#fff;font-size:17px;font-weight:700}
+#trilho{overflow-y:auto;-webkit-overflow-scrolling:touch;position:absolute;left:0;top:0;bottom:0;width:132px;background:rgba(10,12,18,.92);border-right:1px solid rgba(255,255,255,.14);display:none;z-index:20;text-align:center;padding-top:90px;box-sizing:border-box}
+#trilho button{display:block;width:108px;height:130px;margin:0 auto 12px;background:rgba(255,255,255,.06);border:2px solid transparent;border-radius:20px;color:#fff;font-size:17px;font-weight:700}
 #trilho button.ativo{border-color:#00f0ff;background:rgba(0,240,255,.14)}
 body.tema-streamer #trilho button.ativo{border-color:#9146ff;background:rgba(145,70,255,.25)}
 #trilho svg{display:block;margin:0 auto 5px;width:34px;height:34px;fill:#fff}
@@ -173,13 +173,11 @@ body.tema-streamer #trilho button.ativo{border-color:#9146ff;background:rgba(145
 </div>
 
 <nav id="trilho">
-<button data-destino="menu"><svg viewBox="0 0 24 24"><path d="M3 5h18v3H3zm0 5.5h18v3H3zm0 5.5h18v3H3z"/></svg>Menu</button>
-<button data-destino="standby"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-3a6 6 0 1 1-6-6z"/></svg>Standby</button>
-<button data-destino="deck"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>Deck</button>
+<button data-destino="menu"><svg viewBox="0 0 24 24"><path d="M3 5h18v3H3zm0 5.5h18v3H3zm0 5.5h18v3H3z"/></svg>Home</button>
 <button data-destino="mesa"><svg viewBox="0 0 24 24"><path d="M5 4h3v16H5zm5.5 0h3v16h-3zM16 4h3v16h-3z"/></svg>Som</button>
 <button data-destino="gaming"><svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 5 5v1a3 3 0 0 1-5.4 1.8L15 13H9l-1.6 1.8A3 3 0 0 1 2 13v-1a5 5 0 0 1 5-5zm0 3v2H5v2h2v2h2v-2h2v-2H9v-2zm9.5.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/></svg>Gaming</button>
 <button data-destino="streamer"><svg viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5l-2 3-2-3H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm5 4v7l6-3.5z"/></svg>Streamer</button>
-<div class="selo">v9.52 alpha</div></nav>
+<div class="selo">v9.53 alpha</div></nav>
 <div id="beta"><div id="betaTitulo">Telas</div><div id="betaSub">beta</div><div id="betaGrade"></div></div>
 <div id="abertura"><div class="logo">monitorzinho</div><div class="linha"></div><div class="status" id="aberturaStatus">conectando…</div></div><div id="noite"></div>
 <script src="fotos.js"></script>
@@ -949,7 +947,7 @@ function mostrarMenuTelas(){
  '<div style="overflow:hidden;margin-top:4px">'+rapidas.map(function(r){
    return '<button class="rapida" data-ir="'+r[0]+'">'+r[1]+'</button>';}).join('')+'</div></div>');
  var bs=document.querySelectorAll('[data-ir]');
- for(var i=0;i<bs.length;i++)(function(b){function a(e){e.stopPropagation();ultimoToque=Date.now();
+ for(var i=0;i<bs.length;i++)(function(b){function a(e){e.stopPropagation();if(e.preventDefault)e.preventDefault();ultimoToque=Date.now();
    var id=b.getAttribute('data-ir');
    if(id==='central'){document.getElementById('beta').style.display='none';trilhoMostrar(true,'menu');trocarModo('central');telaAtual='central';return;}
    irPara(id);}

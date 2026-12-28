@@ -47,6 +47,7 @@ using System.Runtime.InteropServices;
 public static class MonitorzinhoTeclas {
     [DllImport("user32.dll")]
     public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint uCode, uint uMapType);
 }
 "@
 } catch {}
@@ -1065,9 +1066,10 @@ function Ets-EmFoco {
     } catch { return $false }
 }
 function Apertar-Tecla([int]$Codigo) {
-    [MonitorzinhoTeclas]::keybd_event([byte]$Codigo, 0, 0, [UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 60
-    [MonitorzinhoTeclas]::keybd_event([byte]$Codigo, 0, 2, [UIntPtr]::Zero)
+    $scan = [byte][MonitorzinhoTeclas]::MapVirtualKey([uint32]$Codigo, 0)
+    [MonitorzinhoTeclas]::keybd_event([byte]$Codigo, $scan, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 90
+    [MonitorzinhoTeclas]::keybd_event([byte]$Codigo, $scan, 2, [UIntPtr]::Zero)
 }
 function Executar-Ets([string]$Acao) {
     $tabela = Tabela-Ets
