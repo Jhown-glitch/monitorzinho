@@ -87,13 +87,33 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b0f14;col
 .dockBtn{background:transparent;border:0;color:#fff;padding:6px}
 #noite{position:absolute;left:0;top:0;width:100%;height:100%;background:#000;opacity:0;pointer-events:none;-webkit-transition:opacity 2s;transition:opacity 2s}
 
-#beta{position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(8,10,16,.88);display:none;padding:34px 44px;box-sizing:border-box}
+#beta{position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(8,10,16,.94);display:none;padding:26px 34px 26px 166px;box-sizing:border-box;-webkit-transition:background .6s ease;transition:background .6s ease}
+body.tema-standby #beta{background:#0a0d12}body.tema-streamer #beta{background:#160b2e}body.tema-gaming #beta{background:#0d0a14}
+body.tema-gta #beta{background:#180a1e}body.tema-ets #beta{background:#1a1006}body.tema-soulframe #beta{background:#06201c}
+body.tema-streamer .gTitulo{color:#bf94ff}body.tema-streamer .gLinha{background:#9146ff}
+body.tema-gta .gTitulo{color:#ff71ce}body.tema-gta .gLinha{background:#01cdfe}
+body.tema-ets .gTitulo{color:#ff9a3c}body.tema-ets .gLinha{background:#ffb020}
+body.tema-soulframe .gTitulo{color:#2ee6c8}body.tema-soulframe .gLinha{background:#2ee6c8}
+#trilho{position:absolute;left:0;top:0;bottom:0;width:132px;background:rgba(10,12,18,.92);border-right:1px solid rgba(255,255,255,.14);display:none;z-index:20;text-align:center;padding-top:54px;box-sizing:border-box}
+#trilho button{display:block;width:104px;height:92px;margin:0 auto 12px;background:rgba(255,255,255,.06);border:2px solid transparent;border-radius:20px;color:#fff;font-size:17px;font-weight:700}
+#trilho button.ativo{border-color:#00f0ff;background:rgba(0,240,255,.14)}
+body.tema-streamer #trilho button.ativo{border-color:#9146ff;background:rgba(145,70,255,.25)}
+#trilho svg{display:block;margin:0 auto 5px;width:34px;height:34px;fill:#fff}
+#trilho .selo{font-size:11px;opacity:.55;margin-top:8px}
+.menuCard{float:left;width:31.5%;height:150px;margin:0 1.5% 16px 0;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.18);border-radius:24px;color:#fff;text-align:left;padding:20px;box-sizing:border-box}
+.menuCard b{display:block;font-size:34px}.menuCard span{font-size:21px;opacity:.75}
+.rapida{float:left;width:23%;height:92px;margin:0 1.5% 12px 0;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:18px;color:#fff;font-size:24px;font-weight:700}
+.chip{display:inline-block;padding:7px 14px;margin:0 8px 8px 0;border-radius:18px;background:rgba(255,255,255,.10);font-size:20px}
+.cenaBtn{display:block;width:100%;height:64px;margin-bottom:10px;background:rgba(145,70,255,.18);border:2px solid #9146ff;border-radius:16px;color:#fff;font-size:25px;font-weight:700;text-align:left;padding:0 18px;box-sizing:border-box}
+.cenaBtn.atual{background:#9146ff}
+.jogoCard{float:left;width:31.5%;height:330px;margin-right:1.5%;border-radius:26px;color:#fff;border:3px solid rgba(255,255,255,.25);font-size:34px;font-weight:800;padding:24px;box-sizing:border-box;text-align:left}
+
 #betaTitulo{font-size:40px;font-weight:300;margin-bottom:8px}
 #betaSub{font-size:19px;opacity:.75;margin-bottom:26px}
 #betaGrade{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap}
 .betaCard{width:23%;margin:1%;padding:22px 10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:18px;color:#fff;font-size:21px;text-align:center;box-sizing:border-box}
 .betaCard small{display:block;font-size:13px;opacity:.65;margin-top:6px}
-#betaVoltar{position:absolute;right:36px;top:30px;background:transparent;border:0;color:#fff;font-size:20px}
+#beta.semTrilho{padding:26px 44px}
 
 .gauges{display:-webkit-flex;display:flex;-webkit-justify-content:space-around;justify-content:space-around;margin-top:10px}
 .gauge{width:250px;height:250px;border-radius:50%;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.18);text-align:center;padding-top:62px;box-sizing:border-box}
@@ -121,7 +141,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b0f14;col
 #abertura .logo{font-size:84px;font-weight:800;letter-spacing:4px;color:#00f0ff;text-shadow:0 0 34px rgba(0,240,255,.65);-webkit-animation:entraGamer .7s ease}
 #abertura .linha{height:5px;width:420px;margin:22px auto;background:#ff00c8;box-shadow:0 0 22px rgba(255,0,200,.8)}
 #abertura .status{font-size:30px;color:#fff;opacity:.9}
-</style></head><body>
+</style></head><body class="tema-standby">
 <img id="fotoFundo" alt=""><img id="foto" alt=""><div id="veu"></div><div id="sombra"></div>
 <div id="relogio"><div id="climaTopo"><span id="climaIcone"></span><span class="t" id="climaT">--°</span><span class="d" id="climaD"></span></div><div id="hora">--:--</div><div id="data"></div></div>
 <div id="cartoes">
@@ -130,7 +150,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b0f14;col
  <div class="ctrl"><button id="btnAnterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button><button id="btnPlay"><svg viewBox="0 0 24 24"><path id="iconePlay" d="M7 4l13 8-13 8z"/></svg></button><button id="btnProxima"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button></div></div></div>
 </div>
 <div id="inicial">
- <div id="dock"><div style="font-size:10px;letter-spacing:1px;opacity:.55">v9.51 alpha</div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M12 3l9 8h-3v9h-4v-6H10v6H6v-9H3z"/></svg></div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M4 7h3l2-2h6l2 2h3v12H4z"/><circle cx="12" cy="13" r="3.4" fill="#0b0f14"/></svg></div><div><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M9 18V6l10-2v11.5"/><circle cx="6.5" cy="18" r="2.8"/><circle cx="16.5" cy="15.5" r="2.8"/></svg></div><div><button class="dockBtn" id="btnCentral" style="font-size:15px;font-weight:700;letter-spacing:1px">PC</button></div><div><button class="dockBtn" id="btnTelas" style="font-size:15px;font-weight:700;letter-spacing:1px">Telas</button></div></div>
+
  <div id="topo"><div id="saudacao">Boa noite, Uéslei</div><div id="topoDir"><span id="climaTopoIni">--°</span>&nbsp;&nbsp;<span id="horaTopoIni">--:--</span></div></div>
  <div class="grade">
   <div class="col" style="-webkit-flex:1.2;flex:1.2">
@@ -152,7 +172,15 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b0f14;col
  <div id="centralMsg"></div><div id="listaProgramas" style="display:none;max-height:300px;overflow:auto;margin-top:10px"></div>
 </div>
 
-<div id="beta"><button id="betaVoltar">← Início</button><div id="betaTitulo">Telas</div><div id="betaSub">beta</div><div id="betaGrade"></div></div>
+<nav id="trilho">
+<button data-destino="menu"><svg viewBox="0 0 24 24"><path d="M3 5h18v3H3zm0 5.5h18v3H3zm0 5.5h18v3H3z"/></svg>Menu</button>
+<button data-destino="standby"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-3a6 6 0 1 1-6-6z"/></svg>Standby</button>
+<button data-destino="deck"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>Deck</button>
+<button data-destino="mesa"><svg viewBox="0 0 24 24"><path d="M5 4h3v16H5zm5.5 0h3v16h-3zM16 4h3v16h-3z"/></svg>Som</button>
+<button data-destino="gaming"><svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 5 5v1a3 3 0 0 1-5.4 1.8L15 13H9l-1.6 1.8A3 3 0 0 1 2 13v-1a5 5 0 0 1 5-5zm0 3v2H5v2h2v2h2v-2h2v-2H9v-2zm9.5.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/></svg>Gaming</button>
+<button data-destino="streamer"><svg viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5l-2 3-2-3H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm5 4v7l6-3.5z"/></svg>Streamer</button>
+<div class="selo">v9.52 alpha</div></nav>
+<div id="beta"><div id="betaTitulo">Telas</div><div id="betaSub">beta</div><div id="betaGrade"></div></div>
 <div id="abertura"><div class="logo">monitorzinho</div><div class="linha"></div><div class="status" id="aberturaStatus">conectando…</div></div><div id="noite"></div>
 <script src="fotos.js"></script>
 <script src="rotina.js"></script>
@@ -235,7 +263,6 @@ function relogio(){
    document.getElementById('proxQuandoIni').textContent=quandoTxt(ps[0]);
    document.getElementById('depoisIni').textContent=ps[1]?('Depois: '+ps[1].nome+' · '+quandoTxt(ps[1])):''; }
  document.getElementById('noite').style.opacity=(d.getHours()<6)?0.55:0;
- if(modo==='inicial' && Date.now()-ultimoToque>60*60*1000) trocarModo('descanso');
 }
 relogio(); setInterval(relogio,10000);
 function pedir(url,cb){var x=new XMLHttpRequest();x.open('GET',url,true);x.timeout=4000;
@@ -320,25 +347,25 @@ var TELAS=[
  {id:'descanso',nome:'Proteção de tela',sub:'fotos + relógio, volta sozinha',loop:true},
  {id:'clima',nome:'Clima',sub:'hoje completo + semana',loop:true},
  {id:'stats',nome:'Stats do PC',sub:'CPU, RAM, GPU e discos',loop:true},
- {id:'spotify',nome:'Spotify',sub:'álbum grande e controles',loop:true},
- {id:'mapa',nome:'Mapa GTA 6',sub:'Leonida interativo',loop:true},
+ {id:'spotify',nome:'Spotify',sub:'álbum grande e controles',loop:false},
+ {id:'mapa',nome:'Mapa GTA 6',sub:'Leonida interativo',loop:false},
  {id:'agenda',nome:'Agenda',sub:'calendário + compromissos',loop:true},
  {id:'voz',nome:'Assistente',sub:'v1 · toque pra falar',loop:false},
- {id:'mucia',nome:'Créditos IAs',sub:'Mucia · Gemini · Claude',loop:true},
+ {id:'mucia',nome:'Créditos IAs',sub:'Mucia · Gemini · Claude',loop:false},
  {id:'deck',nome:'Stream Deck',sub:'abrir jogos e programas',loop:false},
  {id:'mesa',nome:'Mesa de som',sub:'volume por aplicativo',loop:false},
- {id:'ets',nome:'ETS2',sub:'botões do caminhão',loop:false}
+ {id:'ets',nome:'ETS2',sub:'botões do caminhão',loop:false},
+ {id:'gaming',nome:'Gaming',sub:'Soulframe · ETS2 · GTA 6',loop:false},
+ {id:'streamer',nome:'Streamer',sub:'OBS + feed das lives',loop:false}
 ];
 var telaAtual='descanso', loopIdx=0;
 function madrugada(){var h=new Date().getHours();return h>=0&&h<6;}
-function telasDoLoop(){
- var ids=madrugada()?['descanso','clima','stats']:TELAS.filter(function(t){return t.loop;}).map(function(t){return t.id;});
- return ids;
-}
+var STANDBY=['descanso','clima','agenda','stats'];
+function telasDoLoop(){return STANDBY.slice();}
 
 
 function desenharStats(){
- document.getElementById('beta').className='gamer';
+ var b=document.getElementById('beta'); b.className='gamer'+(b.className.indexOf('semTrilho')>=0?' semTrilho':'');
  document.getElementById('betaTitulo').innerHTML='';
  document.getElementById('betaSub').textContent='';
  document.getElementById('betaGrade').innerHTML=
@@ -430,7 +457,7 @@ function atualizarMucia(){
 setInterval(atualizarMucia,30000);
 
 function telaGenerica(titulo,html){
- document.getElementById('beta').className='gamer';
+ var b=document.getElementById('beta'); b.className='gamer'+(b.className.indexOf('semTrilho')>=0?' semTrilho':'');
  document.getElementById('betaTitulo').innerHTML='';
  document.getElementById('betaSub').textContent='';
  document.getElementById('betaGrade').innerHTML='<div style="width:100%"><div class="gTitulo">'+titulo+'</div><div class="gLinha"></div>'+html+'</div>';
@@ -448,7 +475,7 @@ function desenharSpotify(){
  '<div style="overflow:hidden;height:545px">'+
  '<div style="float:left;width:430px;height:430px;border-radius:24px;overflow:hidden;background:rgba(255,255,255,.07);text-align:center">'+
  '<img id="spCapa" style="width:430px;height:430px;display:none"><div id="spSemCapa" style="font-size:150px;line-height:430px;color:#1db954">♫</div></div>'+
- '<div style="float:right;width:700px;padding-top:8px">'+
+ '<div style="float:right;width:560px;padding-top:8px">'+
  '<div id="spEstado" style="font-size:24px;color:#1db954;font-weight:700;letter-spacing:2px">SPOTIFY</div>'+
  '<div id="spMusica" style="font-size:46px;font-weight:800;line-height:1.15;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Procurando o Spotify…</div>'+
  '<div id="spArtista" style="font-size:30px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:6px"></div>'+
@@ -555,7 +582,7 @@ function desenharMapa(){
  function semMapa(){
   pedir('api/mapa/status',function(r){
    if(r&&r.estado==='gerando'){msg.innerHTML='preparando o mapa de Leonida…<br><span style="font-size:25px;opacity:.8">cortando em pedaços leves, já volta</span>';
-    if(telaAtual==='mapa')setTimeout(desenharMapa,6000);}
+    if(telaAtual==='mapa'||telaAtual==='gaming')setTimeout(function(){if(telaAtual==='gaming')desenharGaming();else desenharMapa();},6000);}
    else msg.innerHTML='🗺 Leonida ainda não foi gerado no notebook<br><span style="font-size:25px;opacity:.8">coloca o mapa.jpg na pasta do monitorzinho que eu preparo sozinho</span>';
   });
  }
@@ -704,7 +731,7 @@ function atualizarMesa(){
    return '<div style="height:74px;overflow:hidden;background:rgba(255,255,255,.07);border-radius:16px;margin-bottom:8px;padding:8px 16px;box-sizing:border-box">'+
    '<div style="float:left;width:230px;font-size:27px;font-weight:700;line-height:58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+sn.processo+'</div>'+
    '<button class="mesaBtn" data-proc="'+sn.processo+'" data-acao="menos" style="float:left;width:62px;height:58px;background:rgba(255,255,255,.12);border:0;border-radius:14px;color:#fff;font-size:34px">−</button>'+
-   '<div class="mesaBarra" data-proc="'+sn.processo+'" style="float:left;width:520px;height:30px;margin:14px 14px 0;background:rgba(255,255,255,.15);border-radius:15px;overflow:hidden"><div style="height:30px;width:'+pct+'%;background:'+(sn.mudo?'#666':'#00f0ff')+'"></div></div>'+
+   '<div class="mesaBarra" data-proc="'+sn.processo+'" style="float:left;width:360px;height:30px;margin:14px 14px 0;background:rgba(255,255,255,.15);border-radius:15px;overflow:hidden"><div style="height:30px;width:'+pct+'%;background:'+(sn.mudo?'#666':'#00f0ff')+'"></div></div>'+
    '<button class="mesaBtn" data-proc="'+sn.processo+'" data-acao="mais" style="float:left;width:62px;height:58px;background:rgba(255,255,255,.12);border:0;border-radius:14px;color:#fff;font-size:34px">+</button>'+
    '<div style="float:left;width:86px;text-align:center;font-size:26px;line-height:58px">'+pct+'%</div>'+
    '<button class="mesaBtn" data-proc="'+sn.processo+'" data-acao="mudo" data-mudo="'+(sn.mudo?'1':'0')+'" style="float:right;width:96px;height:58px;background:'+(sn.mudo?'#ff3355':'rgba(255,255,255,.12)')+';border:0;border-radius:14px;color:#fff;font-size:22px;font-weight:700">'+(sn.mudo?'MUDO':'MUTE')+'</button></div>';
@@ -747,7 +774,7 @@ function desenharEts(){
   return '<button class="etsBtn" data-acao="'+b[0]+'" style="width:23%;height:170px;margin:0 1% 16px 0;float:left;background:rgba(255,255,255,.08);border:2px solid #ffd400;border-radius:22px;color:#fff;font-size:29px;font-weight:800">'+b[1]+'</button>';}).join('')+
  '</div><div id="etsMsg" style="font-size:24px;text-align:center;height:34px;opacity:.85">destaque é estimativa do toque, não leitura do jogo</div></div>');
  function foco(){
-  if(telaAtual!=='ets')return;
+  if(telaAtual!=='ets'&&telaAtual!=='gaming')return;
   pedir('api/ets',function(r){var e=document.getElementById('etsFoco');
    if(e)e.textContent=r&&r.foco?'🚛 ETS2 em foco — pode apertar':'⚠ ETS2 não está em foco no PC';});
  }
@@ -771,54 +798,177 @@ function desenharEts(){
  })(btns[i]);
 }
 
+var gamingJogo=null, gamingStatus=null;
+function tema(nome){document.body.className='tema-'+nome;}
+function trilhoMostrar(mostrar,ativo){
+ var tr=document.getElementById('trilho'); if(tr)tr.style.display=mostrar?'block':'none';
+ var bs=tr?tr.getElementsByTagName('button'):[];
+ for(var i=0;i<bs.length;i++)bs[i].className=(bs[i].getAttribute('data-destino')===ativo?'ativo':'');
+}
+function irPara(id){
+ ultimoToque=Date.now();
+ if(id==='standby'||id==='descanso'){document.getElementById('beta').style.display='none';trilhoMostrar(false);tema('standby');modo='descanso';telaAtual='descanso';document.getElementById('inicial').style.display='none';document.getElementById('central').style.display='none';return;}
+ if(id==='menu'){mostrarMenuTelas();return;}
+ if(id==='gaming')gamingJogo=null;
+ var t=TELAS.filter(function(x){return x.id===id;})[0]; if(t)mostrarBeta(t);
+}
+function desenharGaming(){
+ if(gamingJogo==='gta'){tema('gta');desenharMapa();voltarJogoBtn();return;}
+ if(gamingJogo==='ets'){tema('ets');desenharEts();voltarJogoBtn();return;}
+ if(gamingJogo==='soulframe'){tema('soulframe');desenharSoulframe();return;}
+ tema('gaming');
+ var selo=function(id){var g=gamingStatus&&gamingStatus[id];
+  return g&&g.rodando?'<span class="chip" style="background:#00c853;color:#04120a;font-weight:800">● rodando'+(g.provavel?' (provável)':'')+'</span>':'<span class="chip">não detectado</span>';};
+ telaGenerica('MODO GAMING','<div style="height:545px;overflow:hidden">'+
+ '<button class="jogoCard" data-jogo="soulframe" style="background:#07332c;border-color:#2ee6c8">Soulframe<br><span style="font-size:23px;font-weight:400">checklist da sessão</span><br><br>'+selo('soulframe')+'</button>'+
+ '<button class="jogoCard" data-jogo="ets" style="background:#33200a;border-color:#ff9a3c">ETS2<br><span style="font-size:23px;font-weight:400">botões do caminhão</span><br><br>'+selo('ets')+'</button>'+
+ '<button class="jogoCard" data-jogo="gta" style="background:#2b0f2e;border-color:#ff71ce">GTA 6<br><span style="font-size:23px;font-weight:400">mapa de Leonida</span><br><br>'+selo('gta')+'</button>'+
+ '<div style="clear:both;font-size:22px;opacity:.75;padding-top:18px">toca num jogo pra abrir a tela auxiliar · GTA via xCloud é detecção provável pelo título da janela</div></div>');
+ var bs=document.getElementsByClassName('jogoCard');
+ for(var i=0;i<bs.length;i++)(function(b){function agir(e){e.stopPropagation();ultimoToque=Date.now();gamingJogo=b.getAttribute('data-jogo');desenharGaming();}
+  b.addEventListener('touchend',agir);b.addEventListener('click',agir);})(bs[i]);
+ pedir('api/gaming',function(r){if(r&&telaAtual==='gaming'&&!gamingJogo){var antes=JSON.stringify(gamingStatus);gamingStatus=r;if(JSON.stringify(r)!==antes)desenharGaming();}});
+}
+function voltarJogoBtn(){
+ var d=document.createElement('button');d.textContent='← trocar jogo';
+ d.style.cssText='position:absolute;right:34px;top:26px;background:rgba(255,255,255,.12);border:0;border-radius:16px;color:#fff;font-size:22px;font-weight:700;padding:12px 20px;z-index:5';
+ function agir(e){e.stopPropagation();ultimoToque=Date.now();gamingJogo=null;desenharGaming();}
+ d.addEventListener('touchend',agir);d.addEventListener('click',agir);
+ document.getElementById('beta').appendChild(d);
+}
+function desenharSoulframe(){
+ var itens=[];try{itens=JSON.parse(localStorage.getItem('mzSoulframe')||'[]');}catch(e){}
+ var lista=itens.map(function(it,i){
+  return '<div style="height:64px;background:rgba(255,255,255,.07);border-radius:14px;margin-bottom:8px;padding:8px 14px;box-sizing:border-box;overflow:hidden">'+
+  '<button class="sfCheck" data-i="'+i+'" style="float:left;width:52px;height:48px;border-radius:12px;border:2px solid #2ee6c8;background:'+(it.feito?'#2ee6c8':'transparent')+';color:#04120a;font-size:26px;font-weight:800">'+(it.feito?'✓':'')+'</button>'+
+  '<div style="float:left;width:760px;margin-left:16px;font-size:27px;line-height:48px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'+(it.feito?'opacity:.5;text-decoration:line-through':'')+'">'+it.texto.replace(/</g,'&lt;')+'</div>'+
+  '<button class="sfDel" data-i="'+i+'" style="float:right;width:52px;height:48px;border:0;border-radius:12px;background:rgba(255,51,85,.25);color:#fff;font-size:24px">✕</button></div>';}).join('');
+ telaGenerica('SOULFRAME','<div style="height:545px;overflow:hidden">'+
+ '<div style="overflow:hidden;margin-bottom:14px"><input id="sfNovo" placeholder="objetivo da sessão…" style="float:left;width:820px;height:64px;border-radius:16px;border:2px solid #2ee6c8;background:rgba(0,0,0,.35);color:#fff;font-size:27px;padding:0 18px;box-sizing:border-box">'+
+ '<button id="sfAdd" style="float:right;width:180px;height:64px;border:0;border-radius:16px;background:#2ee6c8;color:#04120a;font-size:26px;font-weight:800">Adicionar</button></div>'+
+ '<div style="height:430px;overflow:hidden">'+(lista||'<div style="font-size:28px;opacity:.75;text-align:center;padding-top:90px">sem objetivos ainda<br><span style="font-size:23px">escreve o primeiro aí em cima</span></div>')+'</div></div>');
+ voltarJogoBtn();
+ function salvar(){try{localStorage.setItem('mzSoulframe',JSON.stringify(itens));}catch(e){}desenharSoulframe();}
+ var add=document.getElementById('sfAdd');
+ function agirAdd(e){e.stopPropagation();ultimoToque=Date.now();var v=document.getElementById('sfNovo').value.replace(/^\s+|\s+$/g,'');if(!v)return;itens.push({texto:v,feito:false});salvar();}
+ add.addEventListener('touchend',agirAdd);add.addEventListener('click',agirAdd);
+ var cs=document.getElementsByClassName('sfCheck'),ds=document.getElementsByClassName('sfDel'),i;
+ for(i=0;i<cs.length;i++)(function(b){function a(e){e.stopPropagation();ultimoToque=Date.now();var j=+b.getAttribute('data-i');itens[j].feito=!itens[j].feito;salvar();}b.addEventListener('touchend',a);b.addEventListener('click',a);})(cs[i]);
+ for(i=0;i<ds.length;i++)(function(b){function a(e){e.stopPropagation();ultimoToque=Date.now();itens.splice(+b.getAttribute('data-i'),1);salvar();}b.addEventListener('touchend',a);b.addEventListener('click',a);})(ds[i]);
+}
+function desenharStreamer(){
+ tema('streamer');
+ telaGenerica('MODO STREAMER','<div style="height:545px;overflow:hidden">'+
+ '<div id="obsChips" style="height:44px;overflow:hidden"><span class="chip">OBS: conferindo…</span></div>'+
+ '<div style="float:left;width:34%;height:490px;overflow:hidden"><div style="font-size:24px;font-weight:800;color:#bf94ff;margin-bottom:10px">CENAS</div><div id="obsCenas"></div></div>'+
+ '<div style="float:right;width:63%;height:490px;overflow:hidden"><div style="font-size:24px;font-weight:800;color:#bf94ff;margin-bottom:10px">MIXER OBS</div><div id="obsMixer" style="height:190px;overflow:hidden"></div>'+
+ '<div style="font-size:24px;font-weight:800;color:#bf94ff;margin:8px 0">FEED DAS LIVES</div><div id="feedEventos" style="height:220px;overflow:hidden;font-size:23px"></div></div></div>');
+ atualizarStreamer();
+}
+function atualizarStreamer(){
+ if(telaAtual!=='streamer')return;
+ pedir('api/obs',function(r){
+  var chips=document.getElementById('obsChips');if(!chips||telaAtual!=='streamer')return;
+  if(!r||!r.conectado){
+   chips.innerHTML='<span class="chip" style="background:#ff3355">OBS '+(r&&r.estado==='senha'?'pedindo senha':'fechado/sem websocket')+'</span>';
+   document.getElementById('obsCenas').innerHTML='<div style="font-size:24px;line-height:1.45;opacity:.9">'+((r&&r.mensagem)||'Abre o OBS e liga Ferramentas → Configurações do servidor WebSocket (porta 4455). Se tiver senha, coloca no obs.json local.')+'</div>';
+   document.getElementById('obsMixer').innerHTML='';
+  }else{
+   chips.innerHTML='<span class="chip" style="background:'+(r.stream?'#ff3355':'rgba(255,255,255,.12)')+'">'+(r.stream?'● AO VIVO':'offline')+'</span>'+
+    '<span class="chip">'+(r.gravando?'● gravando':'sem gravar')+'</span><span class="chip">cena: '+r.cenaAtual+'</span>';
+   document.getElementById('obsCenas').innerHTML=(r.cenas||[]).slice(0,6).map(function(c){
+    return '<button class="cenaBtn'+(c===r.cenaAtual?' atual':'')+'" data-cena="'+c.replace(/"/g,'&quot;')+'">'+c+'</button>';}).join('');
+   document.getElementById('obsMixer').innerHTML=(r.entradas||[]).slice(0,3).map(function(en){
+    var pct=Math.round((en.volume||0)*100);
+    return '<div style="height:58px;background:rgba(255,255,255,.07);border-radius:14px;margin-bottom:8px;padding:7px 12px;box-sizing:border-box;overflow:hidden">'+
+    '<div style="float:left;width:190px;font-size:23px;font-weight:700;line-height:44px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+en.nome+'</div>'+
+    '<button class="obsVol" data-nome="'+en.nome.replace(/"/g,'&quot;')+'" data-d="-0.1" style="float:left;width:52px;height:44px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;font-size:28px">−</button>'+
+    '<div style="float:left;width:180px;height:20px;margin:12px 10px 0;background:rgba(255,255,255,.16);border-radius:10px;overflow:hidden"><div style="height:20px;width:'+pct+'%;background:'+(en.mudo?'#666':'#9146ff')+'"></div></div>'+
+    '<button class="obsVol" data-nome="'+en.nome.replace(/"/g,'&quot;')+'" data-d="0.1" style="float:left;width:52px;height:44px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;font-size:28px">+</button>'+
+    '<button class="obsMute" data-nome="'+en.nome.replace(/"/g,'&quot;')+'" data-mudo="'+(en.mudo?'1':'0')+'" style="float:right;width:84px;height:44px;border:0;border-radius:12px;background:'+(en.mudo?'#ff3355':'rgba(255,255,255,.14)')+';color:#fff;font-size:19px;font-weight:700">'+(en.mudo?'MUDO':'MUTE')+'</button></div>';}).join('')||'<div style="font-size:23px;opacity:.75">sem entradas de áudio</div>';
+   var bs=document.getElementsByClassName('cenaBtn'),i;
+   for(i=0;i<bs.length;i++)(function(b){function a(e){e.stopPropagation();ultimoToque=Date.now();postJson('api/obs',{acao:'cena',cena:b.getAttribute('data-cena')},function(){atualizarStreamer();});}b.addEventListener('touchend',a);b.addEventListener('click',a);})(bs[i]);
+   bs=document.getElementsByClassName('obsVol');
+   for(i=0;i<bs.length;i++)(function(b){function a(e){e.stopPropagation();ultimoToque=Date.now();postJson('api/obs',{acao:'volume',nome:b.getAttribute('data-nome'),delta:parseFloat(b.getAttribute('data-d'))},function(){atualizarStreamer();});}b.addEventListener('touchend',a);b.addEventListener('click',a);})(bs[i]);
+   bs=document.getElementsByClassName('obsMute');
+   for(i=0;i<bs.length;i++)(function(b){function a(e){e.stopPropagation();ultimoToque=Date.now();postJson('api/obs',{acao:'mudo',nome:b.getAttribute('data-nome'),mudo:b.getAttribute('data-mudo')!=='1'},function(){atualizarStreamer();});}b.addEventListener('touchend',a);b.addEventListener('click',a);})(bs[i]);
+  }
+ });
+ pedir('api/eventos',function(r){
+  var f=document.getElementById('feedEventos');if(!f||telaAtual!=='streamer')return;
+  var st=(r&&r.plataformas)||{};
+  var chipsPlat=['twitch','youtube','tiktok','egame'].map(function(k){var v=st[k]||{};
+   return '<span class="chip">'+k+': '+(v.estado||'sem leitura')+(v.espectadores!=null?' · '+v.espectadores:'')+'</span>';}).join('');
+  var evs=((r&&r.eventos)||[]).slice(-6).reverse().map(function(ev){
+   return '<div style="padding:7px 0;border-bottom:1px solid rgba(255,255,255,.10)"><b style="color:#bf94ff">'+ev.plataforma+'</b> '+ev.texto+'</div>';}).join('');
+  f.innerHTML='<div>'+chipsPlat+'</div>'+(evs||'<div style="opacity:.75;padding-top:14px">nenhum evento ainda — subs, raids e bits da Twitch aparecem aqui</div>');
+ });
+}
+setInterval(atualizarStreamer,5000);
+
+
 function mostrarBeta(t){
- telaAtual=t.id;
- document.getElementById('betaTitulo').textContent=t.nome;
- document.getElementById('betaSub').textContent=t.sub+' · beta — em construção';
- document.getElementById('betaGrade').innerHTML=''; if(t.id==='stats'){desenharStats();} if(t.id==='mucia'){desenharMucia();} if(t.id==='clima'){desenharClima();} if(t.id==='spotify'){desenharSpotify();} if(t.id==='mapa'){desenharMapa();} if(t.id==='agenda'){desenharAgenda();} if(t.id==='voz'){desenharVoz();} if(t.id==='deck'){desenharDeck();} if(t.id==='mesa'){desenharMesa();} if(t.id==='ets'){desenharEts();}
+ telaAtual=t.id; ultimoToque=Date.now();
+ var standby=STANDBY.indexOf(t.id)>=0;
+ tema(t.id==='streamer'?'streamer':(t.id==='gaming'?'gaming':'standby'));
+ trilhoMostrar(!standby,t.id); document.getElementById('beta').className=standby?'semTrilho':'';
+ document.getElementById('betaGrade').innerHTML='';
+ if(t.id==='stats')desenharStats();
+ if(t.id==='mucia')desenharMucia();
+ if(t.id==='clima')desenharClima();
+ if(t.id==='spotify')desenharSpotify();
+ if(t.id==='mapa')desenharMapa();
+ if(t.id==='agenda')desenharAgenda();
+ if(t.id==='voz')desenharVoz();
+ if(t.id==='deck')desenharDeck();
+ if(t.id==='mesa')desenharMesa();
+ if(t.id==='ets')desenharEts();
+ if(t.id==='gaming')desenharGaming();
+ if(t.id==='streamer')desenharStreamer();
  document.getElementById('beta').style.display='block';
  document.getElementById('inicial').style.display='none';
  document.getElementById('central').style.display='none';
  modo='beta';
 }
 function mostrarMenuTelas(){
- telaAtual='menu';
- document.getElementById('betaTitulo').textContent='Telas do monitorzinho';
- document.getElementById('betaSub').textContent='toca numa tela · as de vitrine alternam sozinhas a cada 5 min';
- var g=document.getElementById('betaGrade'); g.innerHTML='';
- TELAS.forEach(function(t){
-  var b=document.createElement('button'); b.className='betaCard';
-  b.innerHTML=t.nome+'<small>'+t.sub+(t.loop?' · no loop':' · manual')+'</small>';
-  b.addEventListener('touchend',function(e){e.stopPropagation();ultimoToque=Date.now();
-   if(t.id==='descanso'){document.getElementById('beta').style.display='none';trocarModo('descanso');telaAtual='descanso';}
-   else if(t.id==='central'){document.getElementById('beta').style.display='none';trocarModo('central');telaAtual='central';}
-   else mostrarBeta(t);
-  });
-  g.appendChild(b);
- });
+ telaAtual='menu'; modo='beta'; ultimoToque=Date.now(); tema('standby'); trilhoMostrar(true,'menu');
+ var d=new Date(),hh=('0'+d.getHours()).slice(-2),mm=('0'+d.getMinutes()).slice(-2);
+ var climaTxt=document.getElementById('climaT').textContent+' '+document.getElementById('climaD').textContent;
+ var modos=[['standby','Standby','fotos · clima · agenda · stats','#00f0ff'],
+  ['deck','Stream Deck','abrir jogos e programas','#ffd400'],
+  ['mesa','Som','volume por aplicativo','#00ffaa'],
+  ['gaming','Gaming','Soulframe · ETS2 · GTA 6','#ff71ce'],
+  ['streamer','Streamer','OBS + feed das lives','#9146ff']];
+ var rapidas=[['spotify','Spotify'],['mapa','Mapa GTA 6'],['voz','Assistente'],['mucia','Créditos'],
+  ['clima','Clima'],['agenda','Agenda'],['stats','Stats PC'],['descanso','Fotos']];
+ document.getElementById('beta').className='';telaGenerica('MENU','<div style="height:545px;overflow:hidden">'+
+ '<div style="font-size:30px;margin-bottom:16px"><b>'+hh+':'+mm+'</b> &nbsp;·&nbsp; '+climaTxt+'</div>'+
+ '<div style="overflow:hidden">'+modos.map(function(m){
+   return '<button class="menuCard" data-ir="'+m[0]+'" style="border-color:'+m[3]+'"><b style="color:'+m[3]+'">'+m[1]+'</b><span>'+m[2]+'</span></button>';}).join('')+
+ '<button class="menuCard" data-ir="central" style="border-color:rgba(255,255,255,.35)"><b>Central PC</b><span>atalhos e edição</span></button></div>'+
+ '<div style="overflow:hidden;margin-top:4px">'+rapidas.map(function(r){
+   return '<button class="rapida" data-ir="'+r[0]+'">'+r[1]+'</button>';}).join('')+'</div></div>');
+ var bs=document.querySelectorAll('[data-ir]');
+ for(var i=0;i<bs.length;i++)(function(b){function a(e){e.stopPropagation();ultimoToque=Date.now();
+   var id=b.getAttribute('data-ir');
+   if(id==='central'){document.getElementById('beta').style.display='none';trilhoMostrar(true,'menu');trocarModo('central');telaAtual='central';return;}
+   irPara(id);}
+  b.addEventListener('touchend',a);b.addEventListener('click',a);})(bs[i]);
  document.getElementById('beta').style.display='block';
  document.getElementById('inicial').style.display='none';
- modo='beta';
+ document.getElementById('central').style.display='none';
 }
-document.getElementById('betaVoltar').addEventListener('touchend',function(e){e.stopPropagation();document.getElementById('beta').style.display='none';trocarModo('inicial');telaAtual='inicial';});
 setInterval(function(){
- if(Date.now()-ultimoToque<5*60*1000)return; // so gira sem toque
- var ids=telasDoLoop();
- var atual=ids.indexOf(telaAtual);
- if(atual<0){
-  // Tela funcional/manual (streamer, efeitos, mesa, ETS2, voz, central,
-  // menu, inicial) fica travada: o loop nunca tira o usuario dela.
-  // Unica excecao: na madrugada, tela de vitrine fora do trio permitido
-  // (fotos/clima/stats) volta pras fotos.
-  var def=TELAS.filter(function(x){return x.id===telaAtual;})[0];
-  if(!(madrugada()&&def&&def.loop))return;
-  atual=-1; // proxima do loop de madrugada e o descanso
- }
- var prox=ids[(atual+1)%ids.length];
- ultimoToque=Date.now();
- if(prox==='descanso'){document.getElementById('beta').style.display='none';trocarModo('descanso');telaAtual='descanso';}
+ var ocioso=Date.now()-ultimoToque;
+ if(telaAtual==='menu'){if(ocioso>60*1000)irPara('standby');return;}
+ var idx=STANDBY.indexOf(telaAtual);
+ if(idx<0)return; // manual travada: nunca gira
+ if(ocioso<5*60*1000)return;
+ var prox=STANDBY[(idx+1)%STANDBY.length];
+ if(prox==='descanso')irPara('standby');
  else{var t=TELAS.filter(function(x){return x.id===prox;})[0];mostrarBeta(t);}
-},30000);
+ ultimoToque=Date.now();
+},10000);
 
 
 // Abertura + check de conexao
@@ -837,7 +987,7 @@ ligar('btnAnterior','anterior'); ligar('btnPlay','play'); ligar('btnProxima','pr
 ligar('btnVolMais','volmais'); ligar('btnVolMenos','volmenos');
 ligar('btnAnteriorIni','anterior'); ligar('btnPlayIni','play'); ligar('btnProximaIni','proxima');
 ligar('btnVolMaisIni','volmais'); ligar('btnVolMenosIni','volmenos');
-function trocarModo(m){modo=m;telaAtual=m;ultimoToque=Date.now();
+function trocarModo(m){if(m==='inicial'){mostrarMenuTelas();return;}modo=m;telaAtual=m;ultimoToque=Date.now();
  document.getElementById('inicial').style.display=(m==='inicial')?'block':'none';
  document.getElementById('central').style.display=(m==='central')?'block':'none';}
 var grupos=(window.ATALHOS_LOCAL&&window.ATALHOS_LOCAL.grupos)||[];
@@ -875,8 +1025,6 @@ function desenharBotoes(){
 function statsPc(){}
 setInterval(statsPc,3000);
 desenharAbas(); desenharBotoes();
-document.getElementById('btnTelas').addEventListener('touchend',function(e){e.stopPropagation();ultimoToque=Date.now();mostrarMenuTelas();});
-document.getElementById('btnCentral').addEventListener('touchend',function(e){e.stopPropagation();trocarModo('central');statsPc();});
 
 var editando=false;
 function salvarAtalhos(){
@@ -932,13 +1080,17 @@ document.getElementById('btnEditarCentral').addEventListener('touchend',function
 });
 document.getElementById('btnVoltarCentral').addEventListener('touchend',function(e){e.stopPropagation();trocarModo('inicial');});
 
+(function(){var bs=document.getElementById('trilho').getElementsByTagName('button');
+for(var i=0;i<bs.length;i++)(function(b){function a(e){e.stopPropagation();if(e.preventDefault)e.preventDefault();irPara(b.getAttribute('data-destino'));}
+b.addEventListener('touchend',a);b.addEventListener('click',a);})(bs[i]);})();
 var toqueX=null, ultimoToqueTela=0;
 document.addEventListener('touchstart',function(e){toqueX=e.touches[0].clientX;});
 document.addEventListener('touchend',function(e){
- var dx=e.changedTouches[0].clientX-(toqueX||0); ultimoToque=Date.now(); ultimoToqueTela=Date.now();
- if(Math.abs(dx)>60){ if(modo==='descanso') mostrarFoto(); return; }
- if(modo==='central')return;
- trocarModo(modo==='descanso'?'inicial':'descanso');
+ var dx=e.changedTouches[0].clientX-(toqueX||0); ultimoToqueTela=Date.now();
+ if(modo==='beta'||modo==='central')return; // tela manual/menu: toque nunca sai dela
+ ultimoToque=Date.now();
+ if(Math.abs(dx)>60){if(modo==='descanso')mostrarFoto();return;}
+ mostrarMenuTelas();
 });
 document.addEventListener('click',function(e){
  /* no tablet o toque tambem gera click logo depois: sem esta trava,

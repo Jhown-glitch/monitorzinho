@@ -1,5 +1,5 @@
 {
-  "versao": "9.51",
+  "versao": "9.52",
   "arquivos": [
     "descanso.html",
     "configurar.html",
@@ -9,6 +9,7 @@
     "clima.js",
     "clima.ps1",
     "gerar-tiles-mapa.ps1",
-    "voz.ps1"
+    "voz.ps1",
+    "eventos.ps1"
   ]
 }

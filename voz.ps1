@@ -54,6 +54,9 @@ $comandos = @(
     @{ frase = 'mostrar spotify';   acao = 'tela:spotify' }
     @{ frase = 'mostrar créditos';  acao = 'tela:mucia' }
     @{ frase = 'mostrar desempenho'; acao = 'tela:stats' }
+    @{ frase = 'modo gaming';       acao = 'tela:gaming' }
+    @{ frase = 'modo streamer';     acao = 'tela:streamer' }
+    @{ frase = 'abrir menu';        acao = 'tela:menu' }
 )
 # Abrir programas: frases geradas da whitelist local atalhos.json.
 try {

@@ -1118,6 +1118,268 @@ function Garantir-TilesMapa {
     return 'gerando'
 }
 
+# --- Gaming (v9.52): deteccao de jogos rodando ---
+function Config-Gaming {
+    $padrao = [ordered]@{
+        soulframe = @('Soulframe','SoulframeClient','Soulframe-Win64-Shipping')
+        ets = @('eurotrucks2')
+        gtaTitulos = @('Grand Theft Auto','GTA VI','GTA 6','Xbox Cloud Gaming')
+    }
+    $arq = Join-Path $Pasta 'gaming.json'
+    if (-not (Test-Path -LiteralPath $arq)) {
+        try { Set-Content -LiteralPath $arq -Value ($padrao | ConvertTo-Json) -Encoding UTF8 } catch {}
+        return $padrao
+    }
+    try {
+        $d = Get-Content -LiteralPath $arq -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($k in @('soulframe','ets','gtaTitulos')) {
+            if ($d.$k) { $padrao[$k] = @($d.$k) }
+        }
+    } catch {}
+    return $padrao
+}
+function Estado-Gaming {
+    $cfg = Config-Gaming
+    $procs = @(Get-Process -ErrorAction SilentlyContinue)
+    $nomes = @($procs | ForEach-Object { $_.ProcessName })
+    $titulos = @($procs | Where-Object { $_.MainWindowTitle } | ForEach-Object { $_.MainWindowTitle })
+    $soul = $false; foreach ($n in $cfg.soulframe) { if ($n -in $nomes) { $soul = $true } }
+    $ets = $false; foreach ($n in $cfg.ets) { if ($n -in $nomes) { $ets = $true } }
+    $gta = $false
+    foreach ($titulo in $titulos) {
+        foreach ($padraoTitulo in $cfg.gtaTitulos) {
+            if ($titulo -match [regex]::Escape([string]$padraoTitulo)) { $gta = $true }
+        }
+    }
+    return @{
+        soulframe = @{ rodando = [bool]$soul; provavel = $false }
+        ets = @{ rodando = [bool]$ets; provavel = $false }
+        gta = @{ rodando = [bool]$gta; provavel = $true }
+    }
+}
+
+# --- OBS websocket v5 (v9.52): conexao curta, cache, senha local ---
+$script:ObsCache = $null
+$script:ObsCacheQuando = [DateTime]::MinValue
+function Config-Obs {
+    $arq = Join-Path $Pasta 'obs.json'
+    $cfg = @{ host = '127.0.0.1'; porta = 4455; senha = '' }
+    if (-not (Test-Path -LiteralPath $arq)) {
+        try { Set-Content -LiteralPath $arq -Value ($cfg | ConvertTo-Json) -Encoding UTF8 } catch {}
+        return $cfg
+    }
+    try {
+        $d = Get-Content -LiteralPath $arq -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($d.host) { $cfg.host = [string]$d.host }
+        if ($d.porta) { $cfg.porta = [int]$d.porta }
+        if ($null -ne $d.senha) { $cfg.senha = [string]$d.senha }
+    } catch {}
+    return $cfg
+}
+function Obs-Sha256Base64([string]$Texto) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($Texto)
+        return [Convert]::ToBase64String($sha.ComputeHash($bytes))
+    } finally { $sha.Dispose() }
+}
+function Obs-Enviar($Ws, $Obj) {
+    $json = $Obj | ConvertTo-Json -Depth 8 -Compress
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+    $seg = [System.ArraySegment[byte]]::new($bytes)
+    $Ws.SendAsync($seg, [System.Net.WebSockets.WebSocketMessageType]::Text, $true,
+        [System.Threading.CancellationToken]::None).Wait(3000) | Out-Null
+}
+function Obs-Receber($Ws) {
+    $buffer = New-Object byte[] 65536
+    $ms = New-Object System.IO.MemoryStream
+    try {
+        do {
+            $seg = [System.ArraySegment[byte]]::new($buffer)
+            $r = $Ws.ReceiveAsync($seg, [System.Threading.CancellationToken]::None)
+            if (-not $r.Wait(3000)) { throw 'tempo esgotado no OBS' }
+            $ms.Write($buffer, 0, $r.Result.Count)
+        } while (-not $r.Result.EndOfMessage)
+        $texto = [System.Text.Encoding]::UTF8.GetString($ms.ToArray())
+        return ($texto | ConvertFrom-Json)
+    } finally { $ms.Dispose() }
+}
+function Obs-Pedidos($Pedidos) {
+    # $Pedidos: lista de @{tipo='GetSceneList'; dados=@{}} -> hashtable tipo->responseData
+    $cfg = Config-Obs
+    $ws = [System.Net.WebSockets.ClientWebSocket]::new()
+    try {
+        $uri = [Uri]("ws://" + $cfg.host + ":" + $cfg.porta)
+        if (-not $ws.ConnectAsync($uri, [System.Threading.CancellationToken]::None).Wait(2500)) {
+            throw 'sem conexao'
+        }
+        $hello = Obs-Receber $ws
+        $identify = @{ op = 1; d = @{ rpcVersion = 1 } }
+        if ($hello.d.authentication) {
+            if (-not $cfg.senha) { return @{ __erro = 'senha' } }
+            $segredo = Obs-Sha256Base64 ($cfg.senha + [string]$hello.d.authentication.salt)
+            $identify.d.authentication = Obs-Sha256Base64 ($segredo + [string]$hello.d.authentication.challenge)
+        }
+        Obs-Enviar $ws $identify
+        $identified = Obs-Receber $ws
+        if ($identified.op -ne 2) { return @{ __erro = 'senha' } }
+        $respostas = @{}
+        $n = 0
+        foreach ($pedido in $Pedidos) {
+            $n++
+            $id = 'mz' + $n
+            $msg = @{ op = 6; d = @{ requestType = $pedido.tipo; requestId = $id } }
+            if ($pedido.dados) { $msg.d.requestData = $pedido.dados }
+            Obs-Enviar $ws $msg
+            do { $resp = Obs-Receber $ws } while ($resp.op -ne 7 -or $resp.d.requestId -ne $id)
+            if ($resp.d.requestStatus.result) { $respostas[$pedido.tipo] = $resp.d.responseData }
+            else { $respostas[$pedido.tipo] = $null }
+        }
+        return $respostas
+    } catch {
+        return @{ __erro = 'fechado'; __detalhe = $_.Exception.Message }
+    } finally {
+        try { $ws.Dispose() } catch {}
+    }
+}
+function Estado-Obs {
+    if ($script:ObsCache -and ((Get-Date) - $script:ObsCacheQuando).TotalSeconds -lt 4) {
+        return $script:ObsCache
+    }
+    $r = Obs-Pedidos @(
+        @{ tipo = 'GetSceneList' }, @{ tipo = 'GetStreamStatus' },
+        @{ tipo = 'GetRecordStatus' }, @{ tipo = 'GetInputList' }
+    )
+    if ($r.__erro) {
+        $estado = @{ conectado = $false; estado = $r.__erro
+            mensagem = $(if ($r.__erro -eq 'senha') {
+                'OBS pedindo senha: coloca a senha do websocket no obs.json local da pasta do monitorzinho.'
+            } else {
+                'Abre o OBS e liga Ferramentas, Configuracoes do servidor WebSocket, porta 4455.'
+            }) }
+        $script:ObsCache = $estado; $script:ObsCacheQuando = Get-Date
+        return $estado
+    }
+    $cenas = @(); $atual = ''
+    if ($r.GetSceneList) {
+        $atual = [string]$r.GetSceneList.currentProgramSceneName
+        $cenas = @($r.GetSceneList.scenes | ForEach-Object { [string]$_.sceneName })
+        [array]::Reverse($cenas)
+    }
+    $entradas = @()
+    if ($r.GetInputList -and $r.GetInputList.inputs) {
+        $pedidosVol = @()
+        foreach ($inp in @($r.GetInputList.inputs)) {
+            $pedidosVol += @{ tipo = 'GetInputVolume'; dados = @{ inputName = [string]$inp.inputName } }
+            $pedidosVol += @{ tipo = 'GetInputMute'; dados = @{ inputName = [string]$inp.inputName } }
+        }
+        # GetInputVolume/Mute repetidos: Obs-Pedidos indexa por tipo, entao
+        # busca um por vez pra nao sobrescrever.
+        foreach ($inp in @($r.GetInputList.inputs)) {
+            $nome = [string]$inp.inputName
+            $rv = Obs-Pedidos @(
+                @{ tipo = 'GetInputVolume'; dados = @{ inputName = $nome } },
+                @{ tipo = 'GetInputMute'; dados = @{ inputName = $nome } }
+            )
+            if ($rv.__erro) { break }
+            if ($null -ne $rv.GetInputVolume) {
+                $entradas += @{ nome = $nome
+                    volume = [double]$rv.GetInputVolume.inputVolumeMul
+                    mudo = [bool]$rv.GetInputMute.inputMuted }
+            }
+        }
+    }
+    $estado = @{ conectado = $true; estado = 'ok'; cenaAtual = $atual; cenas = @($cenas)
+        stream = [bool]($r.GetStreamStatus -and $r.GetStreamStatus.outputActive)
+        gravando = [bool]($r.GetRecordStatus -and $r.GetRecordStatus.outputActive)
+        entradas = @($entradas) }
+    $script:ObsCache = $estado; $script:ObsCacheQuando = Get-Date
+    return $estado
+}
+function Executar-Obs($Dados) {
+    $acao = ([string]$Dados.acao).Trim().ToLower()
+    $estado = Estado-Obs
+    if (-not $estado.conectado) { return @{ ok = $false; mensagem = $estado.mensagem } }
+    if ($acao -eq 'cena') {
+        $cena = [string]$Dados.cena
+        if ($cena -notin @($estado.cenas)) { return @{ ok = $false; mensagem = 'cena desconhecida' } }
+        $r = Obs-Pedidos @(@{ tipo = 'SetCurrentProgramScene'; dados = @{ sceneName = $cena } })
+    } elseif ($acao -eq 'volume' -or $acao -eq 'mudo') {
+        $nome = [string]$Dados.nome
+        $entrada = @($estado.entradas | Where-Object { $_.nome -eq $nome })[0]
+        if (-not $entrada) { return @{ ok = $false; mensagem = 'entrada desconhecida' } }
+        if ($acao -eq 'volume') {
+            $nivel = [double]$entrada.volume + [double]$Dados.delta
+            if ($nivel -lt 0) { $nivel = 0 }; if ($nivel -gt 1) { $nivel = 1 }
+            $r = Obs-Pedidos @(@{ tipo = 'SetInputVolume'; dados = @{ inputName = $nome; inputVolumeMul = $nivel } })
+        } else {
+            $r = Obs-Pedidos @(@{ tipo = 'SetInputMute'; dados = @{ inputName = $nome; inputMuted = [bool]$Dados.mudo } })
+        }
+    } else {
+        return @{ ok = $false; mensagem = 'acao desconhecida' }
+    }
+    $script:ObsCache = $null
+    if ($r.__erro) { return @{ ok = $false; mensagem = 'OBS nao respondeu' } }
+    return @{ ok = $true; mensagem = 'ok' }
+}
+
+# --- Feed de eventos das lives (v9.52) ---
+$script:EventosCache = $null
+$script:EventosCacheQuando = [DateTime]::MinValue
+$script:EventosDisparado = $false
+function Garantir-Eventos {
+    if ($script:EventosDisparado) { return }
+    $script:EventosDisparado = $true
+    $scriptEv = Join-Path $Pasta 'eventos.ps1'
+    if (Test-Path -LiteralPath $scriptEv) {
+        try {
+            Start-Process powershell.exe -WindowStyle Hidden -ArgumentList `
+                '-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $scriptEv + '"')
+        } catch {}
+    }
+}
+function Estado-Eventos {
+    Garantir-Eventos
+    $eventos = @()
+    $arq = Join-Path $Pasta 'eventos.jsonl'
+    if (Test-Path -LiteralPath $arq) {
+        try {
+            foreach ($linha in @(Get-Content -LiteralPath $arq -Tail 30 -Encoding UTF8)) {
+                try { $eventos += ($linha | ConvertFrom-Json) } catch {}
+            }
+        } catch {}
+    }
+    if ($script:EventosCache -and ((Get-Date) - $script:EventosCacheQuando).TotalSeconds -lt 60) {
+        return @{ eventos = @($eventos); plataformas = $script:EventosCache }
+    }
+    $plat = @{
+        twitch = @{ estado = 'sem leitura'; espectadores = $null }
+        youtube = @{ estado = 'sem leitura'; espectadores = $null }
+        tiktok = @{ estado = 'sem leitura'; espectadores = $null }
+        egame = @{ estado = 'sem leitura'; espectadores = $null }
+    }
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $up = (Invoke-WebRequest -Uri 'https://decapi.me/twitch/uptime/weelziin' -TimeoutSec 4 -UseBasicParsing).Content
+        if ($up -match 'offline|not live') { $plat.twitch.estado = 'offline' }
+        else {
+            $plat.twitch.estado = 'ao vivo'
+            try {
+                $viewers = (Invoke-WebRequest -Uri 'https://decapi.me/twitch/viewercount/weelziin' -TimeoutSec 4 -UseBasicParsing).Content
+                $plat.twitch.espectadores = [int]($viewers -replace '\D','')
+            } catch {}
+        }
+    } catch {}
+    try {
+        $html = (Invoke-WebRequest -Uri 'https://www.youtube.com/@WeelZiinYT/live' -TimeoutSec 5 -UseBasicParsing).Content
+        if ($html -match '"isLiveNow":true') { $plat.youtube.estado = 'ao vivo' }
+        elseif ($html -match 'isLive') { $plat.youtube.estado = 'offline' }
+    } catch {}
+    $script:EventosCache = $plat; $script:EventosCacheQuando = Get-Date
+    return @{ eventos = @($eventos); plataformas = $plat }
+}
+
+
 function Atender-Pedido($Stream, $Pedido) {
     $caminho = [System.Uri]::UnescapeDataString($Pedido.Caminho)
 
@@ -1206,6 +1468,22 @@ function Atender-Pedido($Stream, $Pedido) {
         Enviar-Json $stream $(if ($resultado.ok) { 200 } else { 409 }) $resultado
         return
     }
+
+    if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/gaming') {
+        Enviar-Json $Stream 200 (Estado-Gaming); return
+    }
+    if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/obs') {
+        Enviar-Json $Stream 200 (Estado-Obs); return
+    }
+    if ($Pedido.Metodo -eq 'POST' -and $caminho -eq '/api/obs') {
+        $resultado = @{ ok = $false; mensagem = 'dados invalidos' }
+        try { $resultado = Executar-Obs ($Pedido.Corpo | ConvertFrom-Json) } catch {}
+        Enviar-Json $stream $(if ($resultado.ok) { 200 } else { 409 }) $resultado
+        return
+    }
+    if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/eventos') {
+        Enviar-Json $Stream 200 (Estado-Eventos); return
+    }
     if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/mapa/status') {
         Enviar-Json $Stream 200 @{ estado = (Garantir-TilesMapa) }
         return
@@ -1288,7 +1566,7 @@ function Atender-Pedido($Stream, $Pedido) {
     $completo = [System.IO.Path]::GetFullPath((Join-Path $PastaCompleta $relativo))
     $extensao = [System.IO.Path]::GetExtension($completo).ToLower()
     $nomeArquivo = [System.IO.Path]::GetFileName($completo).ToLower()
-    if ($nomeArquivo -in @('creditos.json','ets.json','voz-status.json','atalhos.json','album.txt','localizacao.txt','creditos.txt') -or
+    if ($nomeArquivo -in @('creditos.json','ets.json','voz-status.json','atalhos.json','album.txt','localizacao.txt','creditos.txt','obs.json','eventos.jsonl','gaming.json') -or
         -not $completo.StartsWith($PastaCompleta + '\') -or
         $extensao -notin $ExtensoesPermitidas -or
         -not (Test-Path -LiteralPath $completo -PathType Leaf)) {
@@ -1353,6 +1631,7 @@ try {
 Registrar-Log ('no ar na porta ' + $Porta + ' (processo ' + $PID + ')')
 try { [void](Garantir-Creditos) } catch {}
 try { [void](Garantir-TilesMapa) } catch {}
+try { Garantir-Eventos } catch {}
 
 # auto-update: confere o GitHub ao ligar e a cada 15 minutos, escondido.
 # So dispara depois que a porta abriu: antes, o atualizador podia
