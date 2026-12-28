@@ -80,11 +80,18 @@ internal sealed class ModuloDeck
             }
 
             // Programa ou URI: deixa o Windows resolver (UseShellExecute).
+            // A pasta de trabalho é a do próprio programa: alguns, como o
+            // OBS, procuram seus arquivos (ex.: locale/US.ini) a partir
+            // dela e quebram se forem abertos de outra pasta.
+            var pastaDoPrograma = File.Exists(atalho.Alvo)
+                ? Path.GetDirectoryName(atalho.Alvo)
+                : null;
             Process.Start(new ProcessStartInfo
             {
                 FileName = atalho.Alvo,
                 Arguments = atalho.Argumentos,
                 UseShellExecute = true,
+                WorkingDirectory = pastaDoPrograma ?? "",
             });
             return null;
         }
@@ -105,6 +112,15 @@ internal sealed class ModuloDeck
                 var lista = JsonSerializer.Deserialize<List<Atalho>>(json);
                 if (lista is { Count: > 0 })
                 {
+                    foreach (var atalho in lista)
+                    {
+                        if (atalho.Id == "spotify" &&
+                            atalho.Alvo.EndsWith("Spotify.exe", StringComparison.OrdinalIgnoreCase))
+                        {
+                            atalho.Tipo = "uri";
+                            atalho.Alvo = "spotify:";
+                        }
+                    }
                     _atalhos.AddRange(lista);
                     return;
                 }
@@ -130,12 +146,13 @@ internal sealed class ModuloDeck
     /// <summary>Grade inicial: programas comuns + teclas de mídia.</summary>
     private static IEnumerable<Atalho> GradePadrao()
     {
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var arquivos = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         return new[]
         {
             new Atalho { Id = "spotify", Nome = "Spotify", Icone = "spotify", Grupo = "Programas",
-                Tipo = "programa", Alvo = Path.Combine(appData, "Spotify", "Spotify.exe") },
+                // URI registrada pelo Spotify (vale para a versão da loja e a
+                // do site); o caminho fixo do .exe varia conforme a instalação.
+                Tipo = "uri", Alvo = "spotify:" },
             new Atalho { Id = "obs", Nome = "OBS Studio", Icone = "obs", Grupo = "Programas",
                 Tipo = "programa", Alvo = Path.Combine(arquivos, "obs-studio", "bin", "64bit", "obs64.exe") },
             new Atalho { Id = "chrome", Nome = "Chrome", Icone = "chrome", Grupo = "Programas",
