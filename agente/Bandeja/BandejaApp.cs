@@ -52,6 +52,11 @@ internal sealed class BandejaApp : ApplicationContext
                     "Clica com o botão direito no ícone para parear um aparelho.",
                     ToolTipIcon.Info);
             }
+
+            // Abre a janela do PIN ao iniciar: quem acabou de executar o
+            // programa precisa ver alguma coisa acontecer, mesmo que o
+            // ícone fique escondido na bandeja do Windows.
+            MostrarPin();
         }
         catch (Exception ex)
         {
@@ -235,7 +240,10 @@ internal sealed class BandejaApp : ApplicationContext
             };
             desenho.DrawString("B", fonte, texto, new RectangleF(0, 0, 32, 32), formato);
         }
-        return Icon.FromHandle(imagem.GetHicon());
+        // Clona o ícone: o Bitmap é descartado ao sair daqui, e um ícone
+        // emprestado dele pode sumir da bandeja sem deixar rastro.
+        using var emprestado = Icon.FromHandle(imagem.GetHicon());
+        return (Icon)emprestado.Clone();
     }
 
     private void Sair()

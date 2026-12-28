@@ -1,0 +1,13 @@
+# Arquivos gerados pela compilação do agente (.NET) — nunca versionar
+agente/bin/
+agente/obj/
+
+# Arquivos gerados pela compilação do Android (Gradle)
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+
+# Configurações locais de editores
+.vs/
+*.user
