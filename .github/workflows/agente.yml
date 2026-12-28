@@ -1,0 +1,31 @@
+name: Agente Bastidor (Windows)
+
+on:
+  push:
+    paths:
+      - "agente/**"
+      - ".github/workflows/agente.yml"
+  workflow_dispatch:
+
+jobs:
+  compilar:
+    runs-on: windows-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+      - name: Instalar o .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Publicar executável único
+        run: >
+          dotnet publish agente/Bastidor.Agente.csproj
+          -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true
+          -o publicacao
+      - name: Guardar o executável como artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bastidor-agente-win-x64
+          path: publicacao/Bastidor.exe
+          if-no-files-found: error
