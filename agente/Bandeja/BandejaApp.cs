@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
-using System.Net;
-using System.Net.Sockets;
 using Bastidor.Agente.Deck;
 using Bastidor.Agente.Midia;
 using Bastidor.Agente.Nucleo;
@@ -21,6 +19,8 @@ internal sealed class BandejaApp : ApplicationContext
     private readonly ServidorWebSocket _servidor;
     private readonly DescobertaMdns _descoberta = new();
     private Form? _janelaPin;
+    private ToolStripMenuItem? _itemLiberarRede;
+    private bool _liberacaoEmAndamento;
 
     public BandejaApp()
     {
@@ -39,24 +39,22 @@ internal sealed class BandejaApp : ApplicationContext
         {
             _servidor.Iniciar();
             _descoberta.Iniciar();
-            if (!_servidor.EscutandoNaRede)
-            {
-                _icone.ShowBalloonTip(8000, "Bastidor",
-                    "Não consegui escutar na rede local (permissão do Windows). " +
-                    "Roda o Bastidor como administrador uma vez, ou libera a porta 8766.",
-                    ToolTipIcon.Warning);
-            }
-            else
+            if (_servidor.EscutandoNaRede)
             {
                 _icone.ShowBalloonTip(4000, "Bastidor no ar",
                     "Clica com o botão direito no ícone para parear um aparelho.",
                     ToolTipIcon.Info);
+                // Abre a janela do PIN ao iniciar: quem acabou de executar
+                // o programa precisa ver alguma coisa acontecer, mesmo que
+                // o ícone fique escondido na bandeja do Windows.
+                MostrarPin();
             }
-
-            // Abre a janela do PIN ao iniciar: quem acabou de executar o
-            // programa precisa ver alguma coisa acontecer, mesmo que o
-            // ícone fique escondido na bandeja do Windows.
-            MostrarPin();
+            else
+            {
+                // Primeira execução sem liberação: explica e oferece
+                // liberar agora, sem passo manual (ver LiberacaoDeRede).
+                OferecerLiberacao();
+            }
         }
         catch (Exception ex)
         {
@@ -109,6 +107,16 @@ internal sealed class BandejaApp : ApplicationContext
         };
         menu.Items.Add(aparelhos);
 
+        // Só aparece enquanto a rede não estiver liberada; some depois.
+        _itemLiberarRede = new ToolStripMenuItem("Liberar acesso da rede…");
+        _itemLiberarRede.Click += (_, _) => OferecerLiberacao();
+        menu.Items.Add(_itemLiberarRede);
+        menu.Opening += (_, _) =>
+        {
+            if (_itemLiberarRede is not null)
+                _itemLiberarRede.Visible = !_servidor.EscutandoNaRede;
+        };
+
         menu.Items.Add(new ToolStripSeparator());
 
         var pasta = new ToolStripMenuItem("Abrir pasta de configurações");
@@ -124,6 +132,140 @@ internal sealed class BandejaApp : ApplicationContext
         menu.Items.Add(sair);
 
         return menu;
+    }
+
+
+    /// <summary>
+    /// Janela da primeira execução: explica por que o Windows precisa de
+    /// uma liberação e oferece fazer agora. Elevar só depois do clique
+    /// em "Liberar agora" — nunca sozinho.
+    /// </summary>
+    private void OferecerLiberacao()
+    {
+        if (_liberacaoEmAndamento || _servidor.EscutandoNaRede) return;
+
+        var janela = new Form
+        {
+            Text = "Bastidor — liberar acesso da rede",
+            Size = new Size(460, 330),
+            StartPosition = FormStartPosition.CenterScreen,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            BackColor = Color.FromArgb(0x0D, 0x0A, 0x14),
+            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
+            TopMost = true,
+        };
+        var texto = new Label
+        {
+            Text =
+                "Para o aplicativo no celular alcançar este PC, o Windows " +
+                "precisa de uma liberação única:\n\n" +
+                $"• permitir o Bastidor escutar na porta {Configuracao.Porta};\n" +
+                "• abrir essa porta no firewall só para a rede Particular " +
+                "(a rede de casa).\n\n" +
+                "Ao clicar em \"Liberar agora\", o Windows vai pedir sua " +
+                "confirmação de administrador. É uma vez só: nas próximas " +
+                "aberturas o Bastidor já nasce liberado.",
+            Font = new Font("Segoe UI", 11),
+            Location = new Point(24, 24),
+            Size = new Size(412, 190),
+        };
+        var liberar = new Button
+        {
+            Text = "Liberar agora",
+            Font = new Font("Segoe UI", 11, FontStyle.Bold),
+            Location = new Point(24, 232),
+            Size = new Size(180, 40),
+            BackColor = Color.FromArgb(0x8B, 0x5C, 0xF6),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+        };
+        var agoraNao = new Button
+        {
+            Text = "Agora não",
+            Font = new Font("Segoe UI", 11),
+            Location = new Point(220, 232),
+            Size = new Size(140, 40),
+            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
+            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
+            FlatStyle = FlatStyle.Flat,
+        };
+        liberar.Click += (_, _) =>
+        {
+            janela.Close();
+            PedirLiberacao();
+        };
+        agoraNao.Click += (_, _) =>
+        {
+            janela.Close();
+            AvisarSemRede();
+            MostrarPin();
+        };
+        janela.Controls.AddRange(new Control[] { texto, liberar, agoraNao });
+        janela.Show();
+        janela.Activate();
+    }
+
+    /// <summary>
+    /// Lança a cópia elevada e fica de olho: quando a liberação vale,
+    /// o servidor passa a escutar na rede sem reiniciar o agente.
+    /// </summary>
+    private void PedirLiberacao()
+    {
+        if (_liberacaoEmAndamento) return;
+        var (resultado, processo) = LiberacaoDeRede.Solicitar();
+        if (resultado != LiberacaoDeRede.ResultadoDoPedido.Lancado)
+        {
+            AvisarSemRede();
+            MostrarPin();
+            return;
+        }
+
+        _liberacaoEmAndamento = true;
+        var tentativas = 0;
+        var relogio = new System.Windows.Forms.Timer { Interval = 2000 };
+        relogio.Tick += (_, _) =>
+        {
+            tentativas++;
+            if (_servidor.TentarPromoverParaRede())
+            {
+                relogio.Stop();
+                relogio.Dispose();
+                _liberacaoEmAndamento = false;
+                processo?.Dispose();
+                _icone.ShowBalloonTip(5000, "Bastidor no ar",
+                    "Rede liberada. Agora é só parear o aparelho com o PIN.",
+                    ToolTipIcon.Info);
+                MostrarPin();
+                return;
+            }
+            // Cópia elevada já terminou e mesmo assim não liberou (ou
+            // demorou demais): avisa e deixa o caminho do menu aberto.
+            var copiaTerminou = processo is null || processo.HasExited;
+            if ((copiaTerminou && tentativas >= 3) || tentativas >= 60)
+            {
+                relogio.Stop();
+                relogio.Dispose();
+                _liberacaoEmAndamento = false;
+                processo?.Dispose();
+                Configuracao.RegistrarLog(
+                    "liberação de rede não valeu; segue só neste PC");
+                AvisarSemRede();
+                MostrarPin();
+            }
+        };
+        relogio.Start();
+    }
+
+    /// <summary>Aviso de que, por enquanto, o celular não alcança o agente.</summary>
+    private void AvisarSemRede()
+    {
+        _icone.ShowBalloonTip(8000, "Bastidor",
+            "Sem a liberação, o Bastidor escuta só neste PC e o celular " +
+            "não alcança. Para liberar depois: botão direito no ícone → " +
+            "\"Liberar acesso da rede…\".",
+            ToolTipIcon.Warning);
     }
 
     /// <summary>
@@ -207,10 +349,11 @@ internal sealed class BandejaApp : ApplicationContext
 
     private static List<string> EnderecosLocais()
     {
+        // Só endereços da rede de casa: mostrar o IP de uma VPN aqui
+        // faz a pessoa digitar o endereço errado no celular.
         try
         {
-            return Dns.GetHostAddresses(Dns.GetHostName())
-                .Where(e => e.AddressFamily == AddressFamily.InterNetwork)
+            return EnderecosDeRede.DaRedeDeCasa()
                 .Select(e => e.ToString())
                 .ToList();
         }

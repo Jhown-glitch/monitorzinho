@@ -1,4 +1,4 @@
-package br.davi.bastidor
+package com.matteisstudio.bastidor
 
 import android.os.Build
 import android.os.Handler

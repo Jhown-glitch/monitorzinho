@@ -1,4 +1,4 @@
-package br.davi.bastidor
+package com.matteisstudio.bastidor
 
 /**
  * Modelos de dados do Bastidor (o que a tela mostra).

@@ -1,4 +1,4 @@
-package br.davi.bastidor
+package com.matteisstudio.bastidor
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme

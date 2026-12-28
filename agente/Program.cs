@@ -1,4 +1,5 @@
 using Bastidor.Agente.Bandeja;
+using Bastidor.Agente.Nucleo;
 
 namespace Bastidor.Agente;
 
@@ -10,14 +11,21 @@ namespace Bastidor.Agente;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static int Main(string[] args)
     {
+        // Cópia elevada da liberação de rede (ver LiberacaoDeRede): roda
+        // só os comandos de liberação e encerra. Vem antes do mutex
+        // porque a instância normal, que pediu a liberação, está rodando.
+        if (args.Length > 0 && args[0] == LiberacaoDeRede.Argumento)
+            return LiberacaoDeRede.ExecutarElevado(args.Length > 1 ? args[1] : null);
+
         // Uma instância só: se já houver um Bastidor rodando, o segundo sai
         // em silêncio em vez de brigar pela porta 8766.
         using var mutex = new Mutex(true, "Bastidor.Agente.InstanciaUnica", out var souOPrimeiro);
-        if (!souOPrimeiro) return;
+        if (!souOPrimeiro) return 0;
 
         ApplicationConfiguration.Initialize();
         Application.Run(new BandejaApp());
+        return 0;
     }
 }

@@ -52,44 +52,100 @@ internal sealed class ServidorWebSocket : IDisposable
 
     public void Iniciar()
     {
-        // Escutar em todos os endereços (+) pode exigir permissão no Windows
-        // (reserva de URL). Se não der, cai para só este PC e registra —
-        // a bandeja avisa o usuário para rodar como administrador uma vez
-        // ou liberar com: netsh http add urlacl url=http://+:8766/ user=Todos
+        // Escutar em todos os endereços (+) pode exigir permissão no
+        // Windows (reserva de URL). Se não der, cai para só este PC e
+        // registra — a bandeja oferece a liberação (LiberacaoDeRede) e,
+        // depois dela, TentarPromoverParaRede troca o ouvinte sem
+        // precisar fechar e abrir o agente.
+        if (TentarEscutarNaRede(out var ouvinteNaRede))
+        {
+            _ouvinte = ouvinteNaRede;
+            EscutandoNaRede = true;
+        }
+        else
+        {
+            _ouvinte = new HttpListener();
+            _ouvinte.Prefixes.Add($"http://127.0.0.1:{Configuracao.Porta}/");
+            _ouvinte.Start();
+            EscutandoNaRede = false;
+        }
+        ComecarAceitar();
+        Configuracao.RegistrarLog(
+            $"servidor no ar na porta {Configuracao.Porta} (rede: {EscutandoNaRede})");
+    }
+
+    /// <summary>
+    /// Tenta passar a escutar na rede toda (depois da liberação).
+    /// Devolve true se conseguiu — aí o ouvinte só-local é aposentado
+    /// e o novo assume, sem reiniciar o agente.
+    /// </summary>
+    public bool TentarPromoverParaRede()
+    {
+        if (EscutandoNaRede) return true;
+
+        // Aposenta o ouvinte só-local antes: o prefixo de rede toda (+)
+        // inclui o 127.0.0.1, e os dois juntos brigam pelo mesmo lugar.
+        var ouvinteAntigo = _ouvinte;
+        _cancelar?.Cancel();
+        try { ouvinteAntigo.Close(); } catch { /* já aposentado */ }
+
+        if (TentarEscutarNaRede(out var ouvinteNaRede))
+        {
+            _ouvinte = ouvinteNaRede;
+            EscutandoNaRede = true;
+            ComecarAceitar();
+            Configuracao.RegistrarLog(
+                $"servidor agora escuta na rede (porta {Configuracao.Porta})");
+            return true;
+        }
+
+        // Não deu ainda: volta a escutar só neste PC e tenta de novo depois.
+        _ouvinte = new HttpListener();
+        _ouvinte.Prefixes.Add($"http://127.0.0.1:{Configuracao.Porta}/");
+        _ouvinte.Start();
+        ComecarAceitar();
+        return false;
+    }
+
+    /// <summary>Cria um ouvinte escutando em todos os endereços, se o Windows deixar.</summary>
+    private static bool TentarEscutarNaRede(out HttpListener ouvinte)
+    {
+        ouvinte = new HttpListener();
         try
         {
-            _ouvinte.Prefixes.Add($"http://+:{Configuracao.Porta}/");
-            _ouvinte.Start();
-            EscutandoNaRede = true;
+            ouvinte.Prefixes.Add($"http://+:{Configuracao.Porta}/");
+            ouvinte.Start();
+            return true;
         }
         catch (HttpListenerException ex)
         {
             Configuracao.RegistrarLog(
                 $"sem permissão para escutar na rede ({ex.Message}); usando só 127.0.0.1");
             // Um HttpListener que falhou ao iniciar fica inutilizável
-            // (descartado); o caminho reserva usa um ouvinte novo.
-            _ouvinte = new HttpListener();
-            _ouvinte.Prefixes.Add($"http://127.0.0.1:{Configuracao.Porta}/");
-            _ouvinte.Start();
-            EscutandoNaRede = false;
+            // (descartado); quem chama usa outro ouvinte.
+            try { ouvinte.Close(); } catch { /* já descartado */ }
+            return false;
         }
-        _cancelar = new CancellationTokenSource();
-        _ = AceitarAsync(_cancelar.Token);
-        Configuracao.RegistrarLog(
-            $"servidor no ar na porta {Configuracao.Porta} (rede: {EscutandoNaRede})");
     }
 
-    private async Task AceitarAsync(CancellationToken cancelar)
+    private void ComecarAceitar()
+    {
+        _cancelar = new CancellationTokenSource();
+        _ = AceitarAsync(_ouvinte, _cancelar.Token);
+    }
+
+    private async Task AceitarAsync(HttpListener ouvinte, CancellationToken cancelar)
     {
         while (!cancelar.IsCancellationRequested)
         {
             HttpListenerContext contexto;
             try
             {
-                contexto = await _ouvinte.GetContextAsync();
+                contexto = await ouvinte.GetContextAsync();
             }
             catch (Exception) when (cancelar.IsCancellationRequested)
             {
+                // Ouvinte aposentado na promoção para a rede, ou encerrando.
                 break;
             }
             catch (Exception ex)

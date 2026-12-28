@@ -20,3 +20,13 @@ aqui no mesmo commit em que passa a valer.
   primeira tela.
 - **2026-12-28 — Porta do agente: 8766,** para coexistir com o
   monitorzinho antigo (8765) durante a transição.
+- **2026-12-28 — Jeito de trabalhar no código:** o Davi vê o código no
+  VS Code/Android Studio, faz commit pelo GitHub Desktop, cria branches se
+  necessário e realiza os merges. A Lume prepara e revisa os arquivos, mas
+  não envia nem mescla por conta própria.
+- **2026-12-28 — Instalação sem passos manuais:** se o Windows não tiver
+  liberado a rede, o agente explica numa janela e, só após clique em
+  "Liberar agora", relança a si mesmo elevado (UAC) para fazer a reserva
+  de URL e a regra de firewall (TCP 8766, Particular); a instância normal
+  passa a escutar na rede sem reiniciar. mDNS e janela do PIN anunciam só
+  endereços privados de cabo/Wi-Fi (IP de VPN fora).

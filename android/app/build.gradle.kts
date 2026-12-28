@@ -6,12 +6,12 @@ plugins {
 }
 
 android {
-    namespace = "br.davi.bastidor"
+    namespace = "com.matteisstudio.bastidor"
     // SDK 35 (Android 15): estável e com suporte completo no AGP 8.7.
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "br.davi.bastidor"
+        applicationId = "com.matteisstudio.bastidor"
         // Menor versão viável com Jetpack Compose: Android 5.0 (API 21).
         // Decisão provisória do Davi; pode subir antes do lançamento.
         minSdk = 21

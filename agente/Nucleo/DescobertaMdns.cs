@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 
@@ -204,22 +203,11 @@ internal sealed class DescobertaMdns : IDisposable
         return fluxo.ToArray();
     }
 
-    /// <summary>IPv4 das interfaces ativas (sem loopback).</summary>
-    private static List<IPAddress> EnderecosLocais()
-    {
-        var lista = new List<IPAddress>();
-        foreach (var placa in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (placa.OperationalStatus != OperationalStatus.Up) continue;
-            if (placa.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-            foreach (var info in placa.GetIPProperties().UnicastAddresses)
-            {
-                if (info.Address.AddressFamily == AddressFamily.InterNetwork)
-                    lista.Add(info.Address);
-            }
-        }
-        return lista;
-    }
+    /// <summary>
+    /// IPv4 anunciados: só os da rede de casa (ver EnderecosDeRede) —
+    /// anunciar o IP de uma VPN faz o celular tentar o endereço errado.
+    /// </summary>
+    private static List<IPAddress> EnderecosLocais() => EnderecosDeRede.DaRedeDeCasa();
 
     /// <summary>Lê um nome DNS (com ponteiros de compressão) e avança a posição.</summary>
     private static string LerNome(byte[] pacote, ref int pos)
