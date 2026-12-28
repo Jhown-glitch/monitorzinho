@@ -3,7 +3,7 @@
 Programa C#/.NET que mora na bandeja do Windows e conversa com o aplicativo
 Android pela rede local. Contrato com o app: `../protocolo/PROTOCOLO.md`.
 
-## O que já tem (MVP + Streamer/OBS)
+## O que já tem (MVP + Streamer/OBS + Gaming/ETS2)
 
 - **Bandeja** (`Bandeja/`): ícone roxo, menu de parear/revogar, janela do PIN
   e janela "Senha do OBS…".
@@ -18,6 +18,11 @@ Android pela rede local. Contrato com o app: `../protocolo/PROTOCOLO.md`.
   (`ws://127.0.0.1:4455`): cenas, fontes de áudio com volume/mudo e
   iniciar/parar live e gravação, com reconexão automática. OBS fechado
   aparece no app como "fechado", sem derrubar os outros módulos.
+- **Gaming** (`Gaming/`): telemetria do Euro Truck Simulator 2 pelo
+  plugin RenCloud/scs-sdk-plugin (revisão 12) e botões que apertam as
+  teclas padrão do jogo, só com o ETS2 em foco no PC. Jogo fechado
+  aparece no app como "fechado"; jogo aberto sem telemetria aparece
+  como erro orientando o conserto, sem derrubar os outros módulos.
 
 Dados locais (tokens, grade, senha do OBS, log) ficam em
 `%AppData%\Bastidor`, fora do repositório. Nada de segredo no código.
@@ -34,6 +39,21 @@ Dados locais (tokens, grade, senha do OBS, log) ficam em
 - Senha recusada aparece no app como erro pedindo para conferir a senha na
   bandeja; o agente tenta de novo a cada ~15s (e a cada ~5s com o OBS
   fechado), então abrir o OBS depois já conecta sozinho.
+
+## ETS2 (modo Gaming)
+
+- Instala o plugin **RenCloud/scs-sdk-plugin** (revisão 12) na pasta
+  de plugins do jogo (`bin/win_x64/plugins` da instalação do ETS2) e,
+  ao abrir o jogo, aceita o aviso de recursos avançados do SDK. Sem
+  isso, o app mostra o erro orientando instalar/aceitar; com o jogo
+  fechado, mostra só "fechado".
+- Os botões do app apertam as **teclas padrão** do ETS2 pelo scan
+  code, segurando ~150 ms, e só com o jogo em foco no PC:
+  farol `L`, luz alta `K`, pisca esquerdo `[`, pisca direito `]`,
+  alerta `F`, buzina `H`, freio motor `B`, freio de estacionamento
+  `Espaço`, limpador `P`, piloto automático `C`, motor `E`.
+  Se você remapeou alguma tecla no jogo, o botão segue apertando a
+  padrão — volta a tecla ao padrão no jogo para o botão funcionar.
 
 ## Compilar
 

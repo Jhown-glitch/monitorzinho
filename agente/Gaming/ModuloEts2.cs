@@ -1,0 +1,618 @@
+using System.Diagnostics;
+using System.IO.MemoryMappedFiles;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json.Nodes;
+using Bastidor.Agente.Nucleo;
+
+namespace Bastidor.Agente.Gaming;
+
+/// <summary>
+/// Módulo Gaming: telemetria e botões do Euro Truck Simulator 2.
+///
+/// Telemetria: lê a memória compartilhada que o plugin
+/// RenCloud/scs-sdk-plugin (revisão 12) publica enquanto o jogo roda —
+/// memory-mapped file "Local\SCSTelemetry" (com "SCSTelemetry" de
+/// reserva), aberto só para leitura, 6144 bytes por leitura. Os
+/// deslocamentos (offsets) são os mesmos já provados pelo monitorzinho
+/// antigo do Uéslei (servidor.ps1, função Ler-TelemetriaEts), do layout
+/// scsTelemetryMap_t do header oficial do plugin:
+///
+///   byte 0      sdkActive (0 = SDK inativo, falta aceitar o aviso)
+///   byte 4      pausado
+///   UInt32 40   revisão do plugin (esperada: 12)
+///   float 704   capacidade do tanque (litros)
+///   float 740   rpm máximo
+///   Int32 508   marcha (negativa = ré, 0 = neutro)
+///   float 948   velocidade (m/s; × 3,6 = km/h)
+///   float 952   rpm
+///   float 1000  combustível (litros)
+///   float 1036..1052  danos 0..1 (motor, câmbio, cabine, chassi,
+///                     rodas — vale o maior deles)
+///   byte 1566   freio de estacionamento
+///   byte 1576   motor ligado
+///   byte 1577   limpador
+///   byte 1580   seta esquerda      byte 1581  seta direita
+///   byte 1582   lanterna           byte 1583  farol baixo
+///   byte 1584   farol alto
+///   texto 2364  marca (64 bytes UTF-8)   texto 2492  modelo
+///   texto 2620  carga                    texto 2748  destino
+///   byte 6080   reboque conectado
+///
+/// Situações anunciadas ao app ("gaming.estado"):
+/// - "ok": telemetria ativa e revisão certa;
+/// - "fechado": jogo fechado (sem memória compartilhada e sem o
+///   processo eurotrucks2) — ou memória parada com o jogo fechado;
+/// - "erro": jogo aberto, mas sem telemetria (plugin não instalado/
+///   não carregou), SDK inativo (falta aceitar o aviso de recursos
+///   avançados ao abrir o jogo) ou revisão incompatível. A mensagem
+///   em "erro" orienta em português simples o que fazer.
+///
+/// A leitura se repete sozinha (250 ms com o jogo rodando, mais
+/// espaçada com ele fechado/em erro, para não martelar) e o app só é
+/// avisado quando algo muda de forma relevante: velocidade arredondada
+/// para km/h inteiro, rpm para a dezena, e uma coalescência igual à
+/// do módulo do OBS junta rajadas. Pedir "gaming.estado" força uma
+/// leitura fresca na hora, nunca repete retrato velho.
+///
+/// Botões ("gaming.botao"): cada botão aperta a tecla padrão do ETS2
+/// pelo scan code (MapVirtualKey + keybd_event, segurando ~150 ms,
+/// como o legado fazia), e só se o ETS2 estiver em foco no PC —
+/// fora de foco, nada é apertado e o erro volta em português.
+/// Teclas padrão (se remapear no jogo, o botão segue apertando a
+/// padrão; tabela também no README do agente):
+///   farol L · luzAlta K · piscaEsquerdo [ · piscaDireito ] ·
+///   alerta F · buzina H · freioMotor B · freioEstacionamento Espaço ·
+///   limpador P · pilotoAutomatico C · motor E
+///
+/// Um erro aqui nunca derruba os outros módulos: tudo é contido no
+/// laço de leitura e registrado no log só quando a situação muda.
+/// </summary>
+internal sealed class ModuloEts2 : IDisposable
+{
+    /// <summary>Nomes da memória compartilhada do plugin, em ordem de tentativa.</summary>
+    private static readonly string[] NomesDaMemoria =
+        { @"Local\SCSTelemetry", "SCSTelemetry" };
+
+    /// <summary>Bytes lidos por leitura (maior deslocamento usado: 6080).</summary>
+    private const int TamanhoDaLeitura = 6144;
+
+    /// <summary>Revisão do plugin que sabemos ler (RenCloud/scs-sdk-plugin).</summary>
+    private const uint RevisaoEsperada = 12;
+
+    /// <summary>Nome do processo do jogo, para saber se ele está aberto/em foco.</summary>
+    private const string ProcessoDoJogo = "eurotrucks2";
+
+    /// <summary>Ritmo de leitura com a telemetria ativa.</summary>
+    private static readonly TimeSpan LeituraNormal = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Ritmo com o jogo aberto mas em erro (esperando o plugin/SDK).</summary>
+    private static readonly TimeSpan LeituraEmErro = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Ritmo com o jogo fechado: só confere de vez em quando.</summary>
+    private static readonly TimeSpan LeituraFechado = TimeSpan.FromMilliseconds(1000);
+
+    /// <summary>Tempo de silêncio antes de avisar o app (coalescência).</summary>
+    private static readonly TimeSpan SilencioDoAviso = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>Mesmo com mudança contínua, avisa pelo menos neste ritmo.</summary>
+    private static readonly TimeSpan AvisoMaximo = TimeSpan.FromMilliseconds(800);
+
+    /// <summary>
+    /// Botões do app → tecla virtual padrão do ETS2. O scan code sai
+    /// do MapVirtualKey na hora de apertar (ver Teclas.ApertarComScanCode).
+    /// </summary>
+    private static readonly Dictionary<string, byte> Botoes = new()
+    {
+        ["farol"] = 0x4C,               // L
+        ["luzAlta"] = 0x4B,             // K
+        ["piscaEsquerdo"] = 0xDB,       // [  (VK_OEM_4)
+        ["piscaDireito"] = 0xDD,        // ]  (VK_OEM_6)
+        ["alerta"] = 0x46,              // F
+        ["buzina"] = 0x48,              // H
+        ["freioMotor"] = 0x42,          // B
+        ["freioEstacionamento"] = 0x20, // Espaço
+        ["limpador"] = 0x50,            // P
+        ["pilotoAutomatico"] = 0x43,    // C
+        ["motor"] = 0x45,               // E
+    };
+
+    /// <summary>Quanto tempo a tecla fica apertada (o legado usava 180 ms).</summary>
+    private const int SegurarTeclaMs = 150;
+
+    private readonly object _cadeado = new();
+    private readonly CancellationTokenSource _cancelar = new();
+
+    // Estado atual (tudo sob _cadeado). Começa "fechado": a primeira
+    // leitura acontece já na abertura do agente.
+    private string _estado = "fechado"; // "ok" | "fechado" | "erro"
+    private string? _erro;
+    private bool _jogoRodando;
+    private bool _pausado;
+    private int _velocidadeKmh;
+    private int _marcha;
+    private int _rpm;
+    private int _rpmMax;
+    private double _combustivelPct;
+    private double _danoPct;
+    private string _carga = "";
+    private string _destino = "";
+    private string _caminhao = "";
+    private bool _motor;
+    private bool _freioEstacionamento;
+    private bool _limpador;
+    private bool _setaEsquerda;
+    private bool _setaDireita;
+    private int _luzes; // 0 apagado, 1 lanterna, 2 farol baixo, 3 farol alto
+    private bool _reboqueConectado;
+
+    // Última leitura feita (para o pedido do app não reler à toa se
+    // acabou de ler) e última situação registrada no log, para o
+    // laço não encher o arquivo repetindo o mesmo erro.
+    private DateTime _ultimaLeitura = DateTime.MinValue;
+    private string _ultimaSituacaoRegistrada = "";
+
+    // Coalescência do aviso ao app + última assinatura enviada, para
+    // não transmitir o mesmo estado duas vezes (igual ao módulo OBS).
+    private int _geracaoAviso;
+    private int _geracaoAvisada;
+    private DateTime? _avisoDesde;
+    private string _ultimaAssinatura = "";
+    private readonly object _cadeadoAviso = new();
+
+    /// <summary>Disparado quando o estado muda (dados prontos para o protocolo).</summary>
+    public event Action<JsonObject>? EstadoMudou;
+
+    /// <summary>Estado do módulo para o "nucleo.estado": ok/fechado/erro.</summary>
+    public string EstadoModulo
+    {
+        get { lock (_cadeado) return _estado; }
+    }
+
+    public ModuloEts2()
+    {
+        // O laço de leitura roda a vida toda do agente, atrás da bandeja.
+        _ = LacoDeLeituraAsync();
+    }
+
+    /// <summary>
+    /// Retrato fresco do estado, para o protocolo ("gaming.estado"):
+    /// lê a telemetria na hora antes de responder (reaproveitando a
+    /// leitura se ela tem menos de 100 ms), nunca repete retrato velho.
+    /// </summary>
+    public JsonObject EstadoAtual()
+    {
+        bool precisaLer;
+        lock (_cadeado)
+            precisaLer = DateTime.Now - _ultimaLeitura
+                         > TimeSpan.FromMilliseconds(100);
+        if (precisaLer) LerAgora();
+        return Retrato();
+    }
+
+    /// <summary>Retrato do estado guardado, sem ler a telemetria.</summary>
+    private JsonObject Retrato()
+    {
+        lock (_cadeado)
+        {
+            return new JsonObject
+            {
+                ["conectado"] = _estado == "ok",
+                ["estado"] = _estado,
+                ["jogoRodando"] = _jogoRodando,
+                ["pausado"] = _pausado,
+                ["velocidadeKmh"] = _velocidadeKmh,
+                ["marcha"] = _marcha,
+                ["rpm"] = _rpm,
+                ["rpmMax"] = _rpmMax,
+                ["combustivelPct"] = _combustivelPct,
+                ["danoPct"] = _danoPct,
+                ["carga"] = _carga,
+                ["destino"] = _destino,
+                ["caminhao"] = _caminhao,
+                ["motor"] = _motor,
+                ["freioEstacionamento"] = _freioEstacionamento,
+                ["limpador"] = _limpador,
+                ["setaEsquerda"] = _setaEsquerda,
+                ["setaDireita"] = _setaDireita,
+                ["luzes"] = _luzes,
+                ["reboqueConectado"] = _reboqueConectado,
+                ["erro"] = _erro is null ? null : JsonValue.Create(_erro),
+            };
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Botão do app (devolve null se deu certo, ou o erro em português)
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// "gaming.botao" com dados {"botao": nome}: aperta a tecla padrão
+    /// do ETS2, só com o jogo em foco no PC. Fora de foco (ou com o
+    /// jogo fechado) nenhuma tecla é apertada.
+    /// </summary>
+    public string? AcionarBotao(JsonObject? dados)
+    {
+        var botao = dados?["botao"] is JsonValue valor
+                    && valor.TryGetValue<string>(out var texto)
+            ? texto
+            : "";
+        if (!Botoes.TryGetValue(botao, out var tecla))
+            return $"Botão desconhecido: \"{botao}\".";
+
+        if (!JogoEmFoco())
+        {
+            bool rodando;
+            lock (_cadeado) rodando = _jogoRodando;
+            return rodando
+                ? "O ETS2 não está em foco no PC. Clica na janela do jogo e tenta de novo."
+                : "O ETS2 está fechado. Abre o jogo e tenta de novo.";
+        }
+
+        try
+        {
+            Teclas.ApertarComScanCode(tecla, SegurarTeclaMs);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Configuracao.RegistrarLog($"erro apertando botão '{botao}' do ETS2: {ex.Message}");
+            return "Não consegui apertar a tecla no PC. Tenta de novo.";
+        }
+    }
+
+    /// <summary>
+    /// true se a janela em foco no PC é do ETS2 (mesma conferência do
+    /// legado: GetForegroundWindow → processo eurotrucks2).
+    /// </summary>
+    private static bool JogoEmFoco()
+    {
+        try
+        {
+            var janela = GetForegroundWindow();
+            if (janela == IntPtr.Zero) return false;
+            GetWindowThreadProcessId(janela, out var pid);
+            if (pid == 0) return false;
+            using var processo = Process.GetProcessById((int)pid);
+            return string.Equals(processo.ProcessName, ProcessoDoJogo,
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            // Processo sumiu no meio da conferência etc.: trata como
+            // fora de foco — na dúvida, nenhuma tecla é apertada.
+            return false;
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+
+    // ------------------------------------------------------------------
+    // Laço de leitura: lê, guarda, avisa se mudou; espera conforme a
+    // situação e repete, a vida toda do agente.
+    // ------------------------------------------------------------------
+
+    private async Task LacoDeLeituraAsync()
+    {
+        while (!_cancelar.IsCancellationRequested)
+        {
+            TimeSpan espera;
+            try
+            {
+                espera = LerAgora();
+            }
+            catch (Exception ex)
+            {
+                // Rede de segurança: o módulo nunca derruba o agente.
+                Configuracao.RegistrarLog($"erro inesperado no módulo ETS2: {ex}");
+                DefinirSituacao("erro",
+                    "Algo deu errado lendo a telemetria do ETS2. " +
+                    "Detalhes no log do Bastidor.",
+                    jogoRodando: JogoRodando());
+                espera = LeituraEmErro;
+            }
+
+            try
+            {
+                await Task.Delay(espera, _cancelar.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                break; // agente encerrando
+            }
+        }
+    }
+
+    /// <summary>
+    /// Uma leitura completa da telemetria: atualiza o estado guardado,
+    /// avisa o app se mudou e devolve quanto esperar até a próxima.
+    /// </summary>
+    private TimeSpan LerAgora()
+    {
+        lock (_cadeado) _ultimaLeitura = DateTime.Now;
+
+        var bytes = LerMemoriaDoPlugin(out var falhaDeLeitura);
+        if (bytes is null)
+        {
+            // Sem memória compartilhada: jogo fechado é o caso comum;
+            // jogo aberto assim é plugin faltando/não aceito.
+            if (!JogoRodando())
+            {
+                DefinirSituacao("fechado", null, jogoRodando: false);
+                return LeituraFechado;
+            }
+            if (falhaDeLeitura is not null)
+                RegistrarSituacao($"falha lendo SCSTelemetry: {falhaDeLeitura}");
+            DefinirSituacao("erro",
+                "O ETS2 está aberto, mas a telemetria não chegou. Confere se o " +
+                "plugin de telemetria (scs-sdk-plugin) está instalado na pasta " +
+                "de plugins do jogo e aceita o aviso de recursos avançados do " +
+                "SDK ao abrir o jogo.",
+                jogoRodando: true);
+            return LeituraEmErro;
+        }
+
+        var sdkAtivo = bytes[0] != 0;
+        var revisao = BitConverter.ToUInt32(bytes, 40);
+        if (!sdkAtivo || revisao != RevisaoEsperada)
+        {
+            // Memória existe mas não serve: com o jogo fechado é só
+            // resto parado (fechado); com ele aberto, orienta o conserto.
+            if (!JogoRodando())
+            {
+                DefinirSituacao("fechado", null, jogoRodando: false);
+                return LeituraFechado;
+            }
+            if (!sdkAtivo)
+            {
+                RegistrarSituacao($"sdkActive=0 rev={revisao}");
+                DefinirSituacao("erro",
+                    "O plugin de telemetria carregou, mas o SDK está inativo. " +
+                    "Fecha e abre o ETS2 aceitando o aviso de recursos " +
+                    "avançados do SDK que aparece ao abrir o jogo.",
+                    jogoRodando: true);
+            }
+            else
+            {
+                RegistrarSituacao($"rev={revisao} esperada={RevisaoEsperada}");
+                DefinirSituacao("erro",
+                    $"O plugin de telemetria é de uma revisão incompatível " +
+                    $"(lida {revisao}, esperada {RevisaoEsperada}). Instala a " +
+                    "versão do scs-sdk-plugin de revisão 12 na pasta de " +
+                    "plugins do jogo.",
+                    jogoRodando: true);
+            }
+            return LeituraEmErro;
+        }
+
+        // Telemetria ativa e na revisão certa: traduz para o protocolo.
+        // Arredondamentos aqui são o que segura a enxurrada de avisos:
+        // velocidade em km/h inteiro e rpm na dezena só mudam quando
+        // a mudança é de verdade.
+        // Valor não finito (memória ainda inicializando) vira zero:
+        // NaN/infinito nem JSON válido é, e derrubaria o aviso ao app.
+        float Numero(int deslocamento)
+        {
+            var valor = BitConverter.ToSingle(bytes, deslocamento);
+            return float.IsFinite(valor) ? valor : 0f;
+        }
+        var capacidade = Numero(704);
+        var combustivel = Numero(1000);
+        var dano = Math.Max(
+            Math.Max(Numero(1036), Numero(1040)),
+            Math.Max(Numero(1044), Math.Max(Numero(1048), Numero(1052))));
+        var marca = Texto(bytes, 2364);
+        var modelo = Texto(bytes, 2492);
+
+        lock (_cadeado)
+        {
+            _estado = "ok";
+            _erro = null;
+            _jogoRodando = true;
+            _pausado = bytes[4] != 0;
+            _velocidadeKmh = (int)Math.Round(Numero(948) * 3.6);
+            _marcha = BitConverter.ToInt32(bytes, 508);
+            _rpm = (int)(Math.Round(Numero(952) / 10.0) * 10);
+            _rpmMax = (int)Math.Round(Numero(740));
+            _combustivelPct = capacidade > 0
+                ? Math.Round(Math.Clamp(combustivel / capacidade, 0f, 1f) * 100, 1)
+                : 0;
+            _danoPct = Math.Round(Math.Clamp(dano, 0f, 1f) * 100, 1);
+            _carga = Texto(bytes, 2620);
+            _destino = Texto(bytes, 2748);
+            _caminhao = $"{marca} {modelo}".Trim();
+            _motor = bytes[1576] != 0;
+            _freioEstacionamento = bytes[1566] != 0;
+            _limpador = bytes[1577] != 0;
+            _setaEsquerda = bytes[1580] != 0;
+            _setaDireita = bytes[1581] != 0;
+            _luzes = bytes[1584] != 0 ? 3
+                : bytes[1583] != 0 ? 2
+                : bytes[1582] != 0 ? 1
+                : 0;
+            _reboqueConectado = bytes[6080] != 0;
+        }
+        RegistrarSituacao("telemetria ativa");
+        AvisarMudanca();
+        return LeituraNormal;
+    }
+
+    /// <summary>
+    /// Abre a memória do plugin só para leitura e copia os bytes.
+    /// Null se ela não existir/não abrir; "falha" traz o detalhe
+    /// técnico para o log quando não foi só ausência.
+    /// Abrir e fechar a cada leitura (como o legado) evita ficar
+    /// preso numa memória velha quando o jogo fecha e reabre.
+    /// </summary>
+    private static byte[]? LerMemoriaDoPlugin(out string? falha)
+    {
+        falha = null;
+        foreach (var nome in NomesDaMemoria)
+        {
+            try
+            {
+                // OpenExisting(nome) sem direitos pede leitura+escrita
+                // e o plugin pode negar; pedir só leitura.
+                using var memoria = MemoryMappedFile.OpenExisting(
+                    nome, MemoryMappedFileRights.Read);
+                using var visao = memoria.CreateViewAccessor(
+                    0, TamanhoDaLeitura, MemoryMappedFileAccess.Read);
+                var bytes = new byte[TamanhoDaLeitura];
+                visao.ReadArray(0, bytes, 0, TamanhoDaLeitura);
+                return bytes;
+            }
+            catch (Exception ex) when (ex is FileNotFoundException
+                                       or DirectoryNotFoundException)
+            {
+                // Nome não existe: tenta a variante seguinte.
+            }
+            catch (Exception ex)
+            {
+                falha = $"{ex.GetType().Name}: {ex.Message}";
+            }
+        }
+        return null;
+    }
+
+    /// <summary>true se o processo do jogo está aberto neste PC.</summary>
+    private static bool JogoRodando()
+    {
+        try
+        {
+            var processos = Process.GetProcessesByName(ProcessoDoJogo);
+            foreach (var processo in processos) processo.Dispose();
+            return processos.Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Texto UTF-8 de 64 bytes terminado em zero, no deslocamento dado.</summary>
+    private static string Texto(byte[] bytes, int deslocamento)
+    {
+        var fim = deslocamento;
+        while (fim < deslocamento + 64 && bytes[fim] != 0) fim++;
+        return fim == deslocamento
+            ? ""
+            : Encoding.UTF8.GetString(bytes, deslocamento, fim - deslocamento).Trim();
+    }
+
+    /// <summary>
+    /// Marca a situação sem telemetria (fechado/erro), zera os valores
+    /// do painel e avisa o app. Só registra no log quando muda.
+    /// </summary>
+    private void DefinirSituacao(string estado, string? erro, bool jogoRodando)
+    {
+        bool mudou;
+        lock (_cadeado)
+        {
+            mudou = _estado != estado || _erro != erro
+                    || _jogoRodando != jogoRodando;
+            _estado = estado;
+            _erro = erro;
+            _jogoRodando = jogoRodando;
+            _pausado = false;
+            _velocidadeKmh = 0;
+            _marcha = 0;
+            _rpm = 0;
+            _rpmMax = 0;
+            _combustivelPct = 0;
+            _danoPct = 0;
+            _carga = "";
+            _destino = "";
+            _caminhao = "";
+            _motor = false;
+            _freioEstacionamento = false;
+            _limpador = false;
+            _setaEsquerda = false;
+            _setaDireita = false;
+            _luzes = 0;
+            _reboqueConectado = false;
+        }
+        if (mudou)
+        {
+            Configuracao.RegistrarLog(erro is null
+                ? "ETS2 fechado (modo Gaming em espera)"
+                : $"ETS2 em erro: {erro}");
+        }
+        AvisarMudanca();
+    }
+
+    /// <summary>Registra a situação técnica no log só quando ela muda.</summary>
+    private void RegistrarSituacao(string situacao)
+    {
+        lock (_cadeado)
+        {
+            if (situacao == _ultimaSituacaoRegistrada) return;
+            _ultimaSituacaoRegistrada = situacao;
+        }
+        Configuracao.RegistrarLog($"ETS2: {situacao}");
+    }
+
+    // ------------------------------------------------------------------
+    // Aviso ao app (coalescência igual à do módulo do OBS)
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Avisa o app que o estado mudou, juntando rajadas: espera um
+    /// instante de silêncio (velocidade/rpm mudam a cada leitura) e
+    /// nunca repete o mesmo retrato duas vezes.
+    /// </summary>
+    private void AvisarMudanca()
+    {
+        int geracao;
+        lock (_cadeado)
+        {
+            geracao = ++_geracaoAviso;
+            _avisoDesde ??= DateTime.Now;
+        }
+        _ = EnviarAvisoAsync(geracao);
+    }
+
+    private async Task EnviarAvisoAsync(int geracao)
+    {
+        try
+        {
+            await Task.Delay(SilencioDoAviso);
+            lock (_cadeado)
+            {
+                if (_avisoDesde is null) return; // outra geração já avisou
+                var quieto = geracao == _geracaoAviso;
+                var demorou = DateTime.Now - _avisoDesde.Value > AvisoMaximo;
+                if (!quieto && !demorou) return; // a geração nova avisa
+                _avisoDesde = null;
+            }
+            // Serializado: duas gerações nunca avisam fora de ordem.
+            lock (_cadeadoAviso)
+            {
+                if (geracao < _geracaoAvisada) return;
+                _geracaoAvisada = geracao;
+                var estado = Retrato();
+                var assinatura = estado.ToJsonString();
+                lock (_cadeado)
+                {
+                    if (assinatura == _ultimaAssinatura) return;
+                    _ultimaAssinatura = assinatura;
+                }
+                EstadoMudou?.Invoke(estado);
+            }
+        }
+        catch (Exception ex)
+        {
+            Configuracao.RegistrarLog($"erro avisando estado do ETS2: {ex.Message}");
+        }
+    }
+
+    public void Dispose()
+    {
+        // Cancela o laço de leitura; o encerramento do agente não
+        // espera a próxima leitura.
+        _cancelar.Cancel();
+    }
+}

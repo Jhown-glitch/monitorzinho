@@ -2,8 +2,10 @@ package com.matteisstudio.bastidor
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,21 +27,36 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -70,16 +87,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Cabeçalho comum das telas: nome do app e subtítulo. */
 @Composable
@@ -253,7 +277,7 @@ fun TelaParear(
     }
 }
 
-/** Tela 3: principal, com abas Deck, Spotify e Streamer. */
+/** Tela 3: principal, com abas Deck, Spotify, Streamer e Gaming. */
 @Composable
 fun TelaPrincipal(
     nomePc: String,
@@ -261,6 +285,10 @@ fun TelaPrincipal(
     atalhos: List<AtalhoDeck>,
     midia: EstadoMidia,
     streamer: EstadoStreamer,
+    gaming: EstadoGaming,
+    /** Organização dos botões do Gaming guardada no aparelho. */
+    ordemBotoesGaming: List<String>,
+    botoesGamingOcultos: Set<String>,
     aoAcionarDeck: (AtalhoDeck) -> Unit,
     aoComandoMidia: (String) -> Unit,
     aoVolumeMidia: (Int) -> Unit,
@@ -270,6 +298,12 @@ fun TelaPrincipal(
     /** Fonte, volume (ou nulo) e mudo (ou nulo): só vai o que mudou. */
     aoAudioStreamer: (String, Int?, Boolean?) -> Unit,
     aoTransmissaoStreamer: (String) -> Unit,
+    /** Pede a telemetria do ETS2; o Boolean diz se avisa sem conexão. */
+    aoPedirEstadoGaming: (Boolean) -> Unit,
+    /** Aperta um botão do caminhão, pelo id do protocolo. */
+    aoBotaoGaming: (String) -> Unit,
+    /** Guarda a nova ordem/ocultos dos botões do Gaming no aparelho. */
+    aoSalvarOrganizacaoGaming: (List<String>, Set<String>) -> Unit,
     aoTrocarPc: () -> Unit,
     aoEsquecerPareamento: () -> Unit,
     aoVerificarAtualizacoes: () -> Unit,
@@ -277,11 +311,12 @@ fun TelaPrincipal(
 ) {
     var aba by remember { mutableIntStateOf(0) }
 
-    // Ao abrir a aba Streamer, pede um retrato fresco do OBS (em
+    // Ao abrir a aba Streamer ou a Gaming, pede um retrato fresco (em
     // silêncio se estiver sem conexão; o agente também avisa sozinho
     // quando algo muda).
     LaunchedEffect(aba) {
         if (aba == 2) aoPedirEstadoStreamer(false)
+        if (aba == 3) aoPedirEstadoGaming(false)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -333,18 +368,34 @@ fun TelaPrincipal(
                 text = { Text("Streamer") },
                 icon = { Icon(Icons.Filled.Videocam, contentDescription = null) }
             )
+            Tab(
+                selected = aba == 3,
+                onClick = { aba = 3 },
+                text = { Text("Gaming") },
+                // Controle de jogo: o material-icons-extended não tem
+                // volante; SportsEsports é o ícone seguro da aba.
+                icon = { Icon(Icons.Filled.SportsEsports, contentDescription = null) }
+            )
         }
 
         Box(modifier = Modifier.weight(1f)) {
             when (aba) {
                 0 -> AbaDeck(atalhos, aoAcionarDeck)
                 1 -> AbaSpotify(midia, aoComandoMidia, aoVolumeMidia)
-                else -> AbaStreamer(
+                2 -> AbaStreamer(
                     streamer = streamer,
                     aoPedirEstado = { aoPedirEstadoStreamer(true) },
                     aoTrocarCena = aoTrocarCena,
                     aoAudio = aoAudioStreamer,
                     aoTransmissao = aoTransmissaoStreamer
+                )
+                else -> AbaGaming(
+                    gaming = gaming,
+                    ordemSalva = ordemBotoesGaming,
+                    ocultosSalvos = botoesGamingOcultos,
+                    aoPedirEstado = { aoPedirEstadoGaming(true) },
+                    aoBotao = aoBotaoGaming,
+                    aoSalvarOrganizacao = aoSalvarOrganizacaoGaming
                 )
             }
         }
@@ -830,6 +881,567 @@ private fun AbaStreamer(
         )
     }
 }
+
+/** Um botão do caminhão: id do protocolo, rótulo e ícone da grade. */
+private data class BotaoGamingInfo(
+    val id: String,
+    val rotulo: String,
+    val icone: ImageVector
+)
+
+/**
+ * O kit completo de botões do ETS2, na ordem padrão da grade.
+ * Os ids são os do contrato `gaming.botao`; a ordem que ele montar
+ * no aparelho fica guardada nas preferências (ver Preferencias).
+ */
+private val BOTOES_GAMING_PADRAO = listOf(
+    BotaoGamingInfo("farol", "Farol", Icons.Filled.Lightbulb),
+    BotaoGamingInfo("luzAlta", "Luz alta", Icons.Filled.WbSunny),
+    BotaoGamingInfo("piscaEsquerdo", "Seta esquerda", Icons.Filled.ArrowBack),
+    BotaoGamingInfo("piscaDireito", "Seta direita", Icons.Filled.ArrowForward),
+    BotaoGamingInfo("alerta", "Pisca-alerta", Icons.Filled.Warning),
+    BotaoGamingInfo("buzina", "Buzina", Icons.Filled.VolumeUp),
+    BotaoGamingInfo("freioMotor", "Freio motor", Icons.Filled.Speed),
+    BotaoGamingInfo("freioEstacionamento", "Freio de mão", Icons.Filled.LocalParking),
+    BotaoGamingInfo("limpador", "Limpador", Icons.Filled.Opacity),
+    BotaoGamingInfo("pilotoAutomatico", "Piloto automático", Icons.Filled.Navigation),
+    BotaoGamingInfo("motor", "Motor", Icons.Filled.PowerSettingsNew)
+)
+
+/**
+ * Junta a ordem guardada com o kit atual: o que ele ordenou vem
+ * primeiro (ids desconhecidos ou repetidos caem fora) e botão novo
+ * de uma versão futura entra no fim, em vez de sumir da grade.
+ */
+private fun reconciliarOrdemGaming(ordemSalva: List<String>): List<BotaoGamingInfo> {
+    val porId = BOTOES_GAMING_PADRAO.associateBy { it.id }
+    val ordenados = ordemSalva.mapNotNull { porId[it] }.distinctBy { it.id }
+    return ordenados + BOTOES_GAMING_PADRAO.filter { botao ->
+        ordenados.none { it.id == botao.id }
+    }
+}
+
+/** O botão está "ligado" na telemetria? (destaque roxo na grade) */
+private fun botaoGamingAtivo(id: String, gaming: EstadoGaming): Boolean =
+    when (id) {
+        "farol" -> gaming.luzes >= 2
+        "luzAlta" -> gaming.luzes >= 3
+        "piscaEsquerdo" -> gaming.setaEsquerda
+        "piscaDireito" -> gaming.setaDireita
+        "alerta" -> gaming.setaEsquerda && gaming.setaDireita
+        "freioEstacionamento" -> gaming.freioEstacionamento
+        "limpador" -> gaming.limpador
+        "motor" -> gaming.motor
+        // Buzina, freio motor e piloto automático não têm estado no
+        // contrato: são só toque, sem destaque.
+        else -> false
+    }
+
+/**
+ * Aba Gaming: telemetria do ETS2 e grade de botões do caminhão,
+ * de `gaming.estado` / `gaming.botao`.
+ *
+ * Sem telemetria, mostra a ajuda para instalar o plugin no jogo.
+ * Com telemetria, mostra velocidade/marcha/RPM/combustível/dano,
+ * selos do que está ligado e a grade. Segurar um botão (ou tocar em
+ * "Organizar") entra no modo de edição: setas movem o botão na
+ * grade e o olho oculta/exibe; ordem e ocultos ficam guardados
+ * neste aparelho. Arrastar em grade sem dependência nova é frágil,
+ * por isso a edição é por setas, que é o viável e confiável.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AbaGaming(
+    gaming: EstadoGaming,
+    ordemSalva: List<String>,
+    ocultosSalvos: Set<String>,
+    aoPedirEstado: () -> Unit,
+    aoBotao: (String) -> Unit,
+    aoSalvarOrganizacao: (List<String>, Set<String>) -> Unit
+) {
+    // Organização local da grade, nascida do que está guardado no
+    // aparelho; toda mudança salva na hora (ver Preferencias).
+    var editando by remember { mutableStateOf(false) }
+    var ordem by remember { mutableStateOf(reconciliarOrdemGaming(ordemSalva)) }
+    var ocultos by remember {
+        mutableStateOf(
+            ocultosSalvos.intersect(BOTOES_GAMING_PADRAO.map { it.id }.toSet())
+        )
+    }
+    val vibracao = LocalHapticFeedback.current
+
+    fun salvar(novaOrdem: List<BotaoGamingInfo>, novosOcultos: Set<String>) {
+        ordem = novaOrdem
+        ocultos = novosOcultos
+        aoSalvarOrganizacao(novaOrdem.map { it.id }, novosOcultos)
+    }
+
+    // Move o botão uma casa para antes (-1) ou depois (+1) na ordem
+    // completa (ocultos contam, para a posição não pular ao exibir).
+    fun mover(indice: Int, direcao: Int) {
+        val destino = indice + direcao
+        if (indice !in ordem.indices || destino !in ordem.indices) return
+        val novaOrdem = ordem.toMutableList()
+        val botao = novaOrdem.removeAt(indice)
+        novaOrdem.add(destino, botao)
+        salvar(novaOrdem, ocultos)
+    }
+
+    fun alternarOculto(id: String) {
+        salvar(ordem, if (id in ocultos) ocultos - id else ocultos + id)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp)
+            .verticalScroll(rememberScrollState())
+    ) {
+        // Situação da telemetria + botão de verificar de novo.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Filled.FiberManualRecord,
+                contentDescription = null,
+                tint = when {
+                    gaming.situacao == SituacaoGaming.OK ->
+                        MaterialTheme.colorScheme.secondary
+                    gaming.situacao == SituacaoGaming.ERRO ->
+                        MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(Modifier.size(10.dp))
+            Text(
+                text = when {
+                    gaming.situacao == SituacaoGaming.OK && gaming.jogoRodando ->
+                        "ETS2 conectado"
+                    gaming.situacao == SituacaoGaming.OK ->
+                        "ETS2 aberto — aguardando o caminhão"
+                    !gaming.recebido -> "Aguardando a telemetria do ETS2…"
+                    gaming.situacao == SituacaoGaming.ERRO ->
+                        "Erro ao ler a telemetria do ETS2"
+                    else -> "ETS2 fechado ou sem telemetria"
+                },
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = aoPedirEstado) {
+                Icon(
+                    Icons.Filled.Refresh,
+                    contentDescription = "Verificar o ETS2 de novo"
+                )
+            }
+        }
+
+        if (gaming.situacao != SituacaoGaming.OK) {
+            AjudaGaming(gaming = gaming, aoPedirEstado = aoPedirEstado)
+            return@Column
+        }
+
+        // Conectado, mas o agente mandou um aviso junto: mostra sem travar.
+        gaming.erro?.let { erro ->
+            Spacer(Modifier.height(8.dp))
+            Text(erro, color = MaterialTheme.colorScheme.error)
+        }
+
+        // Selos do que está ligado agora (pausado, motor, freio de
+        // mão, setas/alerta e nível das luzes), só quando ativos.
+        val selos = mutableListOf<Pair<String, Color>>()
+        if (gaming.pausado) selos += "PAUSADO" to Color(0xFFC62828)
+        if (gaming.motor) selos += "MOTOR LIGADO" to Color(0xFF2E7D32)
+        if (gaming.freioEstacionamento) {
+            selos += "FREIO DE MÃO" to Color(0xFFC62828)
+        }
+        when {
+            gaming.setaEsquerda && gaming.setaDireita ->
+                selos += "PISCA-ALERTA" to Color(0xFFAD4E00)
+            gaming.setaEsquerda -> selos += "SETA ESQUERDA" to Color(0xFFAD4E00)
+            gaming.setaDireita -> selos += "SETA DIREITA" to Color(0xFFAD4E00)
+        }
+        when (gaming.luzes) {
+            1 -> selos += "LANTERNA" to Color(0xFF5E35B1)
+            2 -> selos += "FAROL BAIXO" to Color(0xFF5E35B1)
+            3 -> selos += "FAROL ALTO" to Color(0xFF5E35B1)
+        }
+        if (selos.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            selos.chunked(2).forEach { linha ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(bottom = 10.dp)
+                ) {
+                    linha.forEach { (texto, cor) -> SeloEstado(texto, cor) }
+                }
+            }
+        }
+
+        // --------------------------------------------------------------
+        // Telemetria em destaque: velocidade, marcha, RPM, tanque, dano.
+        // --------------------------------------------------------------
+        Spacer(Modifier.height(8.dp))
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            // De ré a velocidade vem negativa; o painel
+                            // mostra o módulo, e a marcha "R" avisa.
+                            text = "${abs(gaming.velocidadeKmh).roundToInt()}",
+                            fontSize = 64.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            "km/h",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = gaming.marcha.ifBlank { "—" },
+                            fontSize = 44.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "marcha",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "RPM",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        if (gaming.rpmMax > 0)
+                            "${formatarRpm(gaming.rpm)} / ${formatarRpm(gaming.rpmMax)}"
+                        else formatarRpm(gaming.rpm)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                val fracaoRpm = if (gaming.rpmMax > 0)
+                    (gaming.rpm / gaming.rpmMax).toFloat().coerceIn(0f, 1f)
+                else 0f
+                LinearProgressIndicator(
+                    progress = { fracaoRpm },
+                    // Perto do limite, a barra avisa em vermelho.
+                    color = if (fracaoRpm >= 0.85f)
+                        MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(50))
+                )
+
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                "Combustível",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text("${gaming.combustivelPct.roundToInt()}%")
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = {
+                                (gaming.combustivelPct / 100.0)
+                                    .toFloat().coerceIn(0f, 1f)
+                            },
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(50))
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                "Dano",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text("${gaming.danoPct.roundToInt()}%")
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = {
+                                (gaming.danoPct / 100.0)
+                                    .toFloat().coerceIn(0f, 1f)
+                            },
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(50))
+                        )
+                    }
+                }
+
+                // Caminhão, carga e destino, quando o agente souber.
+                val linhasInfo = listOfNotNull(
+                    gaming.caminhao?.let { "Caminhão" to it },
+                    gaming.carga?.let { "Carga" to it },
+                    gaming.destino?.let { "Destino" to it }
+                )
+                if (linhasInfo.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    linhasInfo.forEach { (rotulo, valor) ->
+                        Row(modifier = Modifier.padding(bottom = 4.dp)) {
+                            Text(
+                                "$rotulo: ",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                valor,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // --------------------------------------------------------------
+        // Grade de botões do caminhão, organizável neste aparelho.
+        // --------------------------------------------------------------
+        Spacer(Modifier.height(24.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Botões do caminhão",
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                modifier = Modifier.weight(1f)
+            )
+            if (editando) {
+                Button(onClick = { editando = false }) {
+                    Icon(Icons.Filled.Check, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("Concluir")
+                }
+            } else {
+                TextButton(onClick = { editando = true }) {
+                    Text("Organizar")
+                }
+            }
+        }
+        Text(
+            text = if (editando)
+                "Setas movem o botão na grade; o olho oculta ou exibe. " +
+                    "Fica guardado neste aparelho."
+            else
+                "Toque para apertar no jogo. Segure um botão para organizar a grade.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp
+        )
+        Spacer(Modifier.height(12.dp))
+
+        // Fora da edição, oculto não aparece; na edição, aparece
+        // esmaecido, para poder exibir de novo.
+        val visiveis = if (editando) ordem
+        else ordem.filter { it.id !in ocultos }
+        if (visiveis.isEmpty()) {
+            Text(
+                "Todos os botões estão ocultos. Toque em Organizar para exibir os que você usa.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            // Grade de três colunas dentro da rolagem da aba.
+            visiveis.chunked(3).forEach { linha ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(bottom = 12.dp)
+                ) {
+                    linha.forEach { botao ->
+                        val indice = ordem.indexOfFirst { it.id == botao.id }
+                        val ativo = botaoGamingAtivo(botao.id, gaming)
+                        val oculto = botao.id in ocultos
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (ativo && !editando)
+                                    MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = if (ativo && !editando)
+                                    MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                // Na edição o cartão cresce para caber
+                                // as setas e o olho embaixo do rótulo.
+                                .aspectRatio(if (editando) 0.8f else 1.05f)
+                                .alpha(if (editando && oculto) 0.35f else 1f)
+                                .combinedClickable(
+                                    onClick = {
+                                        // Editando, tocar não aperta o
+                                        // botão no jogo.
+                                        if (!editando) aoBotao(botao.id)
+                                    },
+                                    onLongClick = {
+                                        if (!editando) {
+                                            vibracao.performHapticFeedback(
+                                                HapticFeedbackType.LongPress
+                                            )
+                                            editando = true
+                                        }
+                                    }
+                                )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    botao.icone,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = botao.rotulo,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (editando) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        IconButton(
+                                            onClick = { mover(indice, -1) },
+                                            enabled = indice > 0,
+                                            modifier = Modifier.size(38.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.KeyboardArrowLeft,
+                                                contentDescription =
+                                                    "Mover ${botao.rotulo} para antes",
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { alternarOculto(botao.id) },
+                                            modifier = Modifier.size(38.dp)
+                                        ) {
+                                            Icon(
+                                                if (oculto)
+                                                    Icons.Filled.VisibilityOff
+                                                else Icons.Filled.Visibility,
+                                                contentDescription = if (oculto)
+                                                    "Exibir ${botao.rotulo}"
+                                                else "Ocultar ${botao.rotulo}",
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { mover(indice, 1) },
+                                            enabled = indice < ordem.lastIndex,
+                                            modifier = Modifier.size(38.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.KeyboardArrowRight,
+                                                contentDescription =
+                                                    "Mover ${botao.rotulo} para depois",
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Linha incompleta: completa o espaço para alinhar.
+                    repeat(3 - linha.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** Ajuda curta quando a telemetria do ETS2 não está chegando. */
+@Composable
+private fun AjudaGaming(gaming: EstadoGaming, aoPedirEstado: () -> Unit) {
+    // Mensagem que veio do agente (plugin incompatível etc.).
+    val erro = gaming.erro
+        ?: if (gaming.situacao == SituacaoGaming.ERRO)
+            "O PC não conseguiu ler a telemetria do ETS2."
+        else null
+    if (erro != null) {
+        Spacer(Modifier.height(14.dp))
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(erro, modifier = Modifier.padding(16.dp))
+        }
+    }
+
+    Spacer(Modifier.height(18.dp))
+    Text(
+        "Para o Bastidor mostrar a telemetria e comandar o caminhão, o ETS2 precisa do plugin de telemetria:",
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(14.dp))
+
+    val passos = listOf(
+        "Abra o Euro Truck Simulator 2 no PC.",
+        "Instale o plugin de telemetria do Bastidor na pasta do jogo, em bin/win_x64/plugins (se a pasta plugins não existir, crie).",
+        "Ao abrir o jogo, aceite o aviso do SDK de telemetria que aparece na tela.",
+        "Entre no caminhão para dirigir: a telemetria e os botões aparecem aqui sozinhos."
+    )
+    passos.forEachIndexed { indice, passo ->
+        Row(
+            modifier = Modifier.padding(bottom = 12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Text(
+                text = "${indice + 1}.",
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.size(10.dp))
+            Text(passo, modifier = Modifier.weight(1f))
+        }
+    }
+
+    Spacer(Modifier.height(10.dp))
+    Button(onClick = aoPedirEstado, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Filled.Refresh, contentDescription = null)
+        Spacer(Modifier.size(8.dp))
+        Text("Verificar de novo")
+    }
+}
+
+/** RPM com separador de milhar: 1450 vira "1.450". */
+private fun formatarRpm(rpm: Double): String =
+    String.format(Locale("pt", "BR"), "%,d", rpm.roundToInt())
 
 /** Ajuda curta quando o OBS não está conectado. */
 @Composable

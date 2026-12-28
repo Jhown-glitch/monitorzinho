@@ -30,8 +30,8 @@ private enum class Tela { PROCURAR, PAREAR, PRINCIPAL }
  * Atividade única do Bastidor.
  *
  * Jornada: procurar o PC na rede -> parear com PIN (uma vez) -> tela
- * principal com Deck, Spotify e Streamer. Se já houver pareamento salvo, abre
- * direto na principal e reconecta sozinho.
+ * principal com Deck, Spotify, Streamer e Gaming. Se já houver pareamento
+ * salvo, abre direto na principal e reconecta sozinho.
  */
 class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
 
@@ -51,6 +51,11 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
     private var atalhos by mutableStateOf<List<AtalhoDeck>>(emptyList())
     private var midia by mutableStateOf(EstadoMidia())
     private var streamer by mutableStateOf(EstadoStreamer())
+    private var gaming by mutableStateOf(EstadoGaming())
+    // Organização dos botões do Gaming: mora neste aparelho e é
+    // carregada das preferências ao abrir (ver onCreate).
+    private var ordemBotoesGaming by mutableStateOf<List<String>>(emptyList())
+    private var botoesGamingOcultos by mutableStateOf<Set<String>>(emptySet())
     private var mensagemErro by mutableStateOf<String?>(null)
 
     // Atualização automática: aviso discreto, sem bloquear o uso.
@@ -74,6 +79,8 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         prefs = Preferencias(this)
+        ordemBotoesGaming = prefs.ordemBotoesGaming
+        botoesGamingOcultos = prefs.botoesGamingOcultos
         cliente.ouvinte = this
         cliente.versaoApp = Atualizacao.versaoAtual(this)
         descoberta = DescobertaPc(this).apply {
@@ -183,6 +190,9 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
                                 atalhos = atalhos,
                                 midia = midia,
                                 streamer = streamer,
+                                gaming = gaming,
+                                ordemBotoesGaming = ordemBotoesGaming,
+                                botoesGamingOcultos = botoesGamingOcultos,
                                 aoAcionarDeck = { cliente.acionarDeck(it) },
                                 aoComandoMidia = { cliente.comandoMidia(it) },
                                 aoVolumeMidia = { cliente.volumeMidia(it) },
@@ -194,6 +204,18 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
                                     cliente.audioStreamer(fonte, volume, mudo)
                                 },
                                 aoTransmissaoStreamer = { cliente.transmissaoStreamer(it) },
+                                aoPedirEstadoGaming = { avisarSeFalhar ->
+                                    cliente.pedirEstadoGaming(avisarSeFalhar)
+                                },
+                                aoBotaoGaming = { cliente.botaoGaming(it) },
+                                aoSalvarOrganizacaoGaming = { ordem, ocultos ->
+                                    // Guarda no aparelho e mantém a tela
+                                    // em sincronia com o que foi salvo.
+                                    ordemBotoesGaming = ordem
+                                    botoesGamingOcultos = ocultos
+                                    prefs.ordemBotoesGaming = ordem
+                                    prefs.botoesGamingOcultos = ocultos
+                                },
                                 aoTrocarPc = { voltarParaProcurar() },
                                 aoEsquecerPareamento = { esquecerPareamento() },
                                 aoVerificarAtualizacoes = {
@@ -343,6 +365,9 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
         atalhos = emptyList()
         midia = EstadoMidia()
         streamer = EstadoStreamer()
+        gaming = EstadoGaming()
+        // A organização dos botões do Gaming fica: é do aparelho,
+        // não do pareamento.
         voltarParaProcurar()
     }
 
@@ -366,6 +391,10 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
 
     override fun streamerMudou(estado: EstadoStreamer) {
         streamer = estado
+    }
+
+    override fun gamingMudou(estado: EstadoGaming) {
+        gaming = estado
     }
 
     override fun pareado(token: String) {

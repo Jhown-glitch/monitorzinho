@@ -78,6 +78,62 @@ data class EstadoStreamer(
     val recebido: Boolean = false
 )
 
+/** Situação da telemetria do ETS2, vinda do campo `estado` de `gaming.estado`. */
+enum class SituacaoGaming {
+    /** Jogo aberto e telemetria chegando. */
+    OK,
+    /** ETS2 fechado (ou plugin de telemetria não instalado). */
+    FECHADO,
+    /** Algo falhou; o detalhe vem em [EstadoGaming.erro]. */
+    ERRO
+}
+
+/**
+ * Estado do modo Gaming/ETS2, vindo de `gaming.estado`.
+ *
+ * Os números vêm como Double porque a telemetria do jogo é fracionária
+ * (velocidade, RPM, porcentagens); a tela arredonda para mostrar.
+ */
+data class EstadoGaming(
+    /** Verdadeiro quando o agente está recebendo a telemetria do jogo. */
+    val conectado: Boolean = false,
+    val situacao: SituacaoGaming = SituacaoGaming.FECHADO,
+    /** Jogo rodando (no caminhão, dirigindo), e não só aberto no menu. */
+    val jogoRodando: Boolean = false,
+    val pausado: Boolean = false,
+    /** Velocidade em km/h (pode vir negativa de ré; a tela mostra o módulo). */
+    val velocidadeKmh: Double = 0.0,
+    /**
+     * Marcha já pronta para mostrar: "R" (ré), "N" (neutro) ou o número.
+     * O agente pode mandar número (-1/0/1...) ou texto; quem lê converte.
+     */
+    val marcha: String = "",
+    val rpm: Double = 0.0,
+    /** RPM máximo do caminhão, para a barra de giro do motor. */
+    val rpmMax: Double = 0.0,
+    /** Combustível e dano de 0 a 100. */
+    val combustivelPct: Double = 0.0,
+    val danoPct: Double = 0.0,
+    /** Carga, destino e caminhão, quando o agente souber. */
+    val carga: String? = null,
+    val destino: String? = null,
+    val caminhao: String? = null,
+    val motor: Boolean = false,
+    val freioEstacionamento: Boolean = false,
+    val limpador: Boolean = false,
+    val setaEsquerda: Boolean = false,
+    val setaDireita: Boolean = false,
+    /** Luzes: 0 apagadas, 1 lanterna, 2 farol baixo, 3 farol alto. */
+    val luzes: Int = 0,
+    /** Mensagem de erro do agente, para mostrar na tela. */
+    val erro: String? = null,
+    /**
+     * Falso até o primeiro `gaming.estado` chegar: separa "ainda não
+     * sei" de "o ETS2 está fechado mesmo" na tela de ajuda.
+     */
+    val recebido: Boolean = false
+)
+
 /** Situação da conexão com o agente, para a tela mostrar. */
 enum class EstadoConexao {
     DESCONECTADO,

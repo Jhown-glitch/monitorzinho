@@ -125,10 +125,63 @@ nunca fala direto com o OBS.
 - Comando com OBS desconectado ou recusado pelo OBS volta como `resposta`
   com `ok: false` e `erro` em português simples, sem derrubar a conexão.
 
+### Parte 4: gaming (ETS2)
+O agente lê a telemetria que o plugin **RenCloud/scs-sdk-plugin
+(revisão 12)** publica na memória compartilhada `Local\SCSTelemetry`
+(só leitura) enquanto o Euro Truck Simulator 2 roda, e aperta as
+teclas padrão do jogo pelos botões do app. O app nunca fala direto
+com o jogo nem com o plugin. Módulo aditivo: entra no `ola` e no
+`nucleo.estado` como `gaming`, sem mudar a versão do protocolo.
+
+- `gaming.estado` — agente → app, no retrato inicial e quando muda
+  de forma relevante (velocidade em km/h inteiro, rpm na dezena,
+  avisos coalescidos — no máximo ~1 por segundo com o caminhão
+  andando); o app também pode pedir mandando
+  `{"tipo": "gaming.estado"}`, e aí o agente lê a telemetria na hora
+  antes de responder.
+
+```json
+{ "tipo": "gaming.estado", "dados": {
+    "conectado": true, "estado": "ok", "jogoRodando": true,
+    "pausado": false, "velocidadeKmh": 82, "marcha": 12,
+    "rpm": 1450, "rpmMax": 2500, "combustivelPct": 63.5,
+    "danoPct": 2.0, "carga": "Eletrônicos", "destino": "Berlim",
+    "caminhao": "Scania S", "motor": true,
+    "freioEstacionamento": false, "limpador": false,
+    "setaEsquerda": false, "setaDireita": true, "luzes": 2,
+    "reboqueConectado": true, "erro": null } }
+```
+
+  - `estado`: `ok` (telemetria ativa), `fechado` (jogo fechado) ou
+    `erro` (jogo aberto sem telemetria: plugin não instalado/não
+    carregou, SDK inativo por falta de aceitar o aviso de recursos
+    avançados ao abrir o jogo, ou revisão do plugin incompatível),
+    com a orientação em `erro`, em português simples. Sem telemetria,
+    `conectado` é falso, os números vêm zerados e os textos vazios —
+    o resto do Bastidor segue funcionando. `jogoRodando` diz se o
+    processo do jogo está aberto, mesmo em `erro`.
+  - `velocidadeKmh` inteiro (negativo de ré), `marcha` (negativa =
+    ré, 0 = neutro), `rpm` arredondado à dezena, `combustivelPct` e
+    `danoPct` de 0 a 100 com uma casa (dano é o maior entre motor,
+    câmbio, cabine, chassi e rodas), `luzes` de 0 a 3 (0 apagado,
+    1 lanterna, 2 farol baixo, 3 farol alto), `carga`/`destino`/
+    `caminhao` texto (pode vir vazio).
+- `gaming.botao` — comando, `dados {"botao": "farol"}`: aperta a
+  tecla padrão do ETS2 pelo scan code, segurando ~150 ms. Botões e
+  teclas padrão: `farol` L, `luzAlta` K, `piscaEsquerdo` `[`,
+  `piscaDireito` `]`, `alerta` F, `buzina` H, `freioMotor` B,
+  `freioEstacionamento` Espaço, `limpador` P, `pilotoAutomatico` C,
+  `motor` E. Se o usuário remapeou as teclas no jogo, o botão segue
+  apertando a padrão.
+- Botão só é apertado com o **ETS2 em foco no PC**. Fora de foco ou
+  com o jogo fechado, volta `resposta` com `ok: false` e `erro` em
+  português simples, sem apertar tecla nenhuma e sem derrubar a
+  conexão. Botão desconhecido também volta `ok: false`.
+
 ### Partes seguintes (desenho quando chegar a vez)
-- `feed.*` (Twitch/YouTube), `ets.*` (telemetria e
-  botões), `standby.*` (fotos, clima, agenda), `voz.*` (push-to-talk).
-  Cada um ganha sua seção aqui antes de virar código.
+- `feed.*` (Twitch/YouTube), `standby.*` (fotos, clima, agenda),
+  `voz.*` (push-to-talk). Cada um ganha sua seção aqui antes de
+  virar código.
 
 ## 7. Erros e reconexão
 

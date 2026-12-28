@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * Fluxo: conecta, manda `ola` (com token, se já pareado), recebe o `ola`
  * do agente e os retratos de estado (`midia.estado`, `deck.estado`,
- * `streamer.estado`).
+ * `streamer.estado`, `gaming.estado`).
  * Comandos levam `id` e o agente confirma com `resposta`.
  * Se cair, reconecta sozinho com espera crescente (2s, 4s, 8s... até 30s).
  */
@@ -34,6 +34,7 @@ class ClienteBastidor {
         fun midiaMudou(estado: EstadoMidia)
         fun deckMudou(atalhos: List<AtalhoDeck>)
         fun streamerMudou(estado: EstadoStreamer)
+        fun gamingMudou(estado: EstadoGaming)
         /** Pareamento deu certo; a tela guarda o token e reconecta. */
         fun pareado(token: String)
         /** Erro para mostrar ao usuário, em português simples. */
@@ -186,6 +187,30 @@ class ClienteBastidor {
         enviarComando("streamer.transmissao", JSONObject().put("acao", acao))
     }
 
+    /**
+     * Pede um retrato novo da telemetria do ETS2 (`gaming.estado` sem
+     * dados nem id, como fechado no contrato). O agente também manda
+     * sozinho enquanto o jogo roda; isto é para o botão "verificar de
+     * novo" e para quando a aba Gaming abre.
+     */
+    fun pedirEstadoGaming(avisarSeFalhar: Boolean = false) {
+        val mensagem = JSONObject().put("tipo", "gaming.estado")
+        if (socket?.send(mensagem.toString()) != true && avisarSeFalhar) {
+            avisarErro("Sem conexão com o PC agora. Tentando voltar…")
+        }
+    }
+
+    /**
+     * Aperta um botão do caminhão no ETS2 (`gaming.botao`): farol,
+     * luzAlta, piscaEsquerdo, piscaDireito, alerta, buzina, freioMotor,
+     * freioEstacionamento, limpador, pilotoAutomatico ou motor.
+     * Id fora do contrato é ignorado aqui, sem ir para a rede.
+     */
+    fun botaoGaming(botao: String) {
+        if (botao !in BOTOES_GAMING) return
+        enviarComando("gaming.botao", JSONObject().put("botao", botao))
+    }
+
     private fun enviarComando(tipo: String, dados: JSONObject) {
         val mensagem = JSONObject()
             .put("tipo", tipo)
@@ -274,6 +299,7 @@ class ClienteBastidor {
             "midia.estado" -> ouvinte?.midiaMudou(lerMidia(mensagem.optJSONObject("dados")))
             "deck.estado" -> ouvinte?.deckMudou(lerDeck(mensagem.optJSONObject("dados")))
             "streamer.estado" -> ouvinte?.streamerMudou(lerStreamer(mensagem.optJSONObject("dados")))
+            "gaming.estado" -> ouvinte?.gamingMudou(lerGaming(mensagem.optJSONObject("dados")))
             "resposta" -> tratarResposta(mensagem)
             "nucleo.erro" -> {
                 val erro = mensagem.optString("erro", "")
@@ -408,6 +434,74 @@ class ClienteBastidor {
         )
     }
 
+    /**
+     * Lê `gaming.estado` de forma tolerante, como o resto do app:
+     * campo ausente ou estranho vira o padrão, nunca quebra a tela.
+     * Números aceitam inteiro ou fracionário (a telemetria é Double).
+     */
+    private fun lerGaming(dados: JSONObject?): EstadoGaming {
+        if (dados == null) return EstadoGaming(recebido = true)
+        val conectado = dados.optBoolean("conectado", false)
+        // O "estado" do contrato manda; o "conectado" cobre um agente
+        // que mande só um dos dois. Sem nenhum dos dois, é "fechado".
+        val situacao = when {
+            dados.optString("estado", "").equals("erro", ignoreCase = true) ->
+                SituacaoGaming.ERRO
+            conectado ||
+                dados.optString("estado", "").equals("ok", ignoreCase = true) ->
+                SituacaoGaming.OK
+            else -> SituacaoGaming.FECHADO
+        }
+
+        return EstadoGaming(
+            conectado = conectado,
+            situacao = situacao,
+            jogoRodando = dados.optBoolean("jogoRodando", false),
+            pausado = dados.optBoolean("pausado", false),
+            velocidadeKmh = numeroOuZero(dados, "velocidadeKmh"),
+            marcha = lerMarcha(dados),
+            rpm = numeroOuZero(dados, "rpm").coerceAtLeast(0.0),
+            rpmMax = numeroOuZero(dados, "rpmMax").coerceAtLeast(0.0),
+            combustivelPct = numeroOuZero(dados, "combustivelPct").coerceIn(0.0, 100.0),
+            danoPct = numeroOuZero(dados, "danoPct").coerceIn(0.0, 100.0),
+            carga = textoOuNulo(dados, "carga"),
+            destino = textoOuNulo(dados, "destino"),
+            caminhao = textoOuNulo(dados, "caminhao"),
+            motor = dados.optBoolean("motor", false),
+            freioEstacionamento = dados.optBoolean("freioEstacionamento", false),
+            limpador = dados.optBoolean("limpador", false),
+            setaEsquerda = dados.optBoolean("setaEsquerda", false),
+            setaDireita = dados.optBoolean("setaDireita", false),
+            luzes = dados.optInt("luzes", 0).coerceIn(0, 3),
+            erro = textoOuNulo(dados, "erro"),
+            recebido = true
+        )
+    }
+
+    /** Número que pode vir inteiro, fracionário ou nem vir: vira Double. */
+    private fun numeroOuZero(dados: JSONObject, campo: String): Double {
+        val valor = dados.optDouble(campo, 0.0)
+        return if (valor.isNaN() || valor.isInfinite()) 0.0 else valor
+    }
+
+    /**
+     * Marcha pronta para mostrar. O contrato não fecha o tipo, então
+     * aceita os dois: número (-1 ré, 0 neutro, 1..n) ou texto ("R",
+     * "N", "12"...). Ausente vira vazio e a tela mostra "—".
+     */
+    private fun lerMarcha(dados: JSONObject): String {
+        if (dados.isNull("marcha")) return ""
+        val bruto = dados.opt("marcha") ?: return ""
+        return when (bruto) {
+            is Number -> when (val numero = bruto.toInt()) {
+                -1 -> "R"
+                0 -> "N"
+                else -> numero.toString()
+            }
+            else -> bruto.toString().trim()
+        }
+    }
+
     /** Texto que pode vir nulo no JSON: nulo/ausente/vazio viram nulo. */
     private fun textoOuNulo(dados: JSONObject, campo: String): String? {
         if (dados.isNull(campo)) return null
@@ -430,6 +524,13 @@ class ClienteBastidor {
         /** Ações aceitas em `streamer.transmissao`. */
         val ACOES_TRANSMISSAO = setOf(
             "iniciar-live", "parar-live", "iniciar-gravacao", "parar-gravacao"
+        )
+
+        /** Botões aceitos em `gaming.botao`, como fechado no contrato. */
+        val BOTOES_GAMING = setOf(
+            "farol", "luzAlta", "piscaEsquerdo", "piscaDireito", "alerta",
+            "buzina", "freioMotor", "freioEstacionamento", "limpador",
+            "pilotoAutomatico", "motor"
         )
     }
 }

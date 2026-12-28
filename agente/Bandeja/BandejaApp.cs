@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using Bastidor.Agente.Deck;
+using Bastidor.Agente.Gaming;
 using Bastidor.Agente.Midia;
 using Bastidor.Agente.Nucleo;
 using Bastidor.Agente.Streamer;
@@ -18,6 +19,7 @@ internal sealed class BandejaApp : ApplicationContext
     private readonly ModuloMidia _midia = new();
     private readonly ModuloDeck _deck = new();
     private readonly ModuloObs _obs = new();
+    private readonly ModuloEts2 _gaming = new();
     private readonly ServidorWebSocket _servidor;
     private readonly DescobertaMdns _descoberta = new();
     private Form? _janelaPin;
@@ -36,7 +38,7 @@ internal sealed class BandejaApp : ApplicationContext
 
     public BandejaApp()
     {
-        _servidor = new ServidorWebSocket(_pareamento, _midia, _deck, _obs);
+        _servidor = new ServidorWebSocket(_pareamento, _midia, _deck, _obs, _gaming);
 
         _icone = new NotifyIcon
         {
@@ -732,6 +734,7 @@ internal sealed class BandejaApp : ApplicationContext
         _descoberta.Dispose();
         _servidor.Dispose();
         _obs.Dispose();
+        _gaming.Dispose();
         _midia.Dispose();
         ExitThread();
     }

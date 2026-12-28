@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bastidor.Agente.Deck;
+using Bastidor.Agente.Gaming;
 using Bastidor.Agente.Midia;
 using Bastidor.Agente.Streamer;
 
@@ -17,7 +18,7 @@ namespace Bastidor.Agente.Nucleo;
 ///   2. Agente responde "ola" dizendo se está pareado.
 ///   3. Sem token, só aceita "nucleo.parear" com o PIN da bandeja;
 ///      certo o PIN, devolve o token na "resposta".
-///   4. Pareado, recebe o retrato inicial (nucleo/midia/deck/streamer)
+///   4. Pareado, recebe o retrato inicial (nucleo/midia/deck/streamer/gaming)
 ///      e depois só as mudanças. Comandos levam "id" e ganham "resposta".
 ///   5. "ping" a cada 15s; silêncio de 45s derruba a conexão.
 /// </summary>
@@ -27,10 +28,12 @@ internal sealed class ServidorWebSocket : IDisposable
     private readonly ModuloMidia _midia;
     private readonly ModuloDeck _deck;
     private readonly ModuloObs _streamer;
-    // Último estado do streamer já anunciado no "nucleo.estado", para
-    // só retransmitir o núcleo quando ele muda (ok/fechado/erro) — e
-    // não a cada mexidinha de volume do OBS.
+    private readonly ModuloEts2 _gaming;
+    // Último estado do streamer/gaming já anunciado no "nucleo.estado",
+    // para só retransmitir o núcleo quando ele muda (ok/fechado/erro)
+    // — e não a cada mexidinha de volume do OBS ou de velocidade.
     private string _ultimoEstadoStreamer;
+    private string _ultimoEstadoGaming;
     private HttpListener _ouvinte = new();
     private readonly List<Cliente> _clientes = new();
     private readonly object _cadeadoClientes = new();
@@ -40,13 +43,15 @@ internal sealed class ServidorWebSocket : IDisposable
     public bool EscutandoNaRede { get; private set; }
 
     public ServidorWebSocket(Pareamento pareamento, ModuloMidia midia,
-        ModuloDeck deck, ModuloObs streamer)
+        ModuloDeck deck, ModuloObs streamer, ModuloEts2 gaming)
     {
         _pareamento = pareamento;
         _midia = midia;
         _deck = deck;
         _streamer = streamer;
+        _gaming = gaming;
         _ultimoEstadoStreamer = _streamer.EstadoModulo;
+        _ultimoEstadoGaming = _gaming.EstadoModulo;
         _midia.EstadoMudou += estado =>
             Transmitir(new JsonObject { ["tipo"] = "midia.estado", ["dados"] = estado });
         _streamer.EstadoMudou += estado =>
@@ -60,6 +65,20 @@ internal sealed class ServidorWebSocket : IDisposable
             if (estadoModulo != _ultimoEstadoStreamer)
             {
                 _ultimoEstadoStreamer = estadoModulo;
+                Transmitir(MensagemNucleo());
+            }
+        };
+        _gaming.EstadoMudou += estado =>
+        {
+            Transmitir(new JsonObject
+            {
+                ["tipo"] = "gaming.estado",
+                ["dados"] = estado,
+            });
+            var estadoModulo = estado["estado"]?.GetValue<string>() ?? "";
+            if (estadoModulo != _ultimoEstadoGaming)
+            {
+                _ultimoEstadoGaming = estadoModulo;
                 Transmitir(MensagemNucleo());
             }
         };
@@ -354,6 +373,12 @@ internal sealed class ServidorWebSocket : IDisposable
                 await ResponderAsync(cliente, id, ok: erro is null, erro: erro);
                 break;
             }
+            case "gaming.botao":
+            {
+                var erro = _gaming.AcionarBotao(dados);
+                await ResponderAsync(cliente, id, ok: erro is null, erro: erro);
+                break;
+            }
             case "nucleo.estado":
                 await cliente.EnviarAsync(MensagemNucleo());
                 break;
@@ -381,6 +406,15 @@ internal sealed class ServidorWebSocket : IDisposable
                     ["dados"] = await _streamer.EstadoAtualRecarregandoAsync(),
                 });
                 break;
+            case "gaming.estado":
+                // Pedido do app: EstadoAtual lê a telemetria na hora,
+                // nunca só repete o retrato guardado.
+                await cliente.EnviarAsync(new JsonObject
+                {
+                    ["tipo"] = "gaming.estado",
+                    ["dados"] = _gaming.EstadoAtual(),
+                });
+                break;
             default:
                 // Mensagem desconhecida é ignorada (protocolo, seção 1).
                 Configuracao.RegistrarLog($"mensagem desconhecida ignorada: {tipo}");
@@ -403,7 +437,7 @@ internal sealed class ServidorWebSocket : IDisposable
             ["agente"] = Configuracao.VersaoAgente,
             ["pc"] = Configuracao.NomeDoPc,
             ["pareado"] = cliente.Token is not null,
-            ["modulos"] = new JsonArray { "nucleo", "midia", "deck", "streamer" },
+            ["modulos"] = new JsonArray { "nucleo", "midia", "deck", "streamer", "gaming" },
         });
 
         if (protocoloApp != Configuracao.VersaoProtocolo)
@@ -415,7 +449,7 @@ internal sealed class ServidorWebSocket : IDisposable
             await EnviarRetratoInicialAsync(cliente);
     }
 
-    /// <summary>Logo após parear/conectar: nucleo + midia + deck + streamer.</summary>
+    /// <summary>Logo após parear/conectar: nucleo + midia + deck + streamer + gaming.</summary>
     private async Task EnviarRetratoInicialAsync(Cliente cliente)
     {
         await cliente.EnviarAsync(MensagemNucleo());
@@ -436,6 +470,12 @@ internal sealed class ServidorWebSocket : IDisposable
             // módulo): app reaberto nunca recebe mixer velho/vazio.
             ["dados"] = await _streamer.EstadoAtualRecarregandoAsync(),
         });
+        await cliente.EnviarAsync(new JsonObject
+        {
+            ["tipo"] = "gaming.estado",
+            // Retrato inicial também lê a telemetria na hora.
+            ["dados"] = _gaming.EstadoAtual(),
+        });
     }
 
     private JsonObject MensagemNucleo() => new()
@@ -451,6 +491,8 @@ internal sealed class ServidorWebSocket : IDisposable
                 ["deck"] = "ok",
                 // Conforme a conexão com o OBS: ok/fechado/erro.
                 ["streamer"] = _streamer.EstadoModulo,
+                // Conforme a telemetria do ETS2: ok/fechado/erro.
+                ["gaming"] = _gaming.EstadoModulo,
             },
         },
     };

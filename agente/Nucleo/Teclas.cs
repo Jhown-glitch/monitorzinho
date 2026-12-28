@@ -21,6 +21,9 @@ internal static class Teclas
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
+    [DllImport("user32.dll")]
+    private static extern uint MapVirtualKey(uint uCode, uint uMapType);
+
     /// <summary>Aperta e solta uma tecla uma vez.</summary>
     public static void Apertar(byte tecla)
     {
@@ -29,6 +32,21 @@ internal static class Teclas
         keybd_event(tecla, 0, teclaEstendida, UIntPtr.Zero);
         Thread.Sleep(40);
         keybd_event(tecla, 0, teclaEstendida | soltar, UIntPtr.Zero);
+    }
+
+    /// <summary>
+    /// Aperta uma tecla pelo scan code, segurando pelo tempo pedido.
+    /// Jogo (ETS2, modo Gaming) lê o teclado pelo scan code/DirectInput
+    /// e pode ignorar tecla virtual "pelada"; é o jeito que o
+    /// monitorzinho antigo já usava nos botões do ETS2.
+    /// </summary>
+    public static void ApertarComScanCode(byte tecla, int segurarMs)
+    {
+        const uint soltar = 0x0002;
+        var scan = (byte)MapVirtualKey(tecla, 0);
+        keybd_event(tecla, scan, 0, UIntPtr.Zero);
+        Thread.Sleep(segurarMs);
+        keybd_event(tecla, scan, soltar, UIntPtr.Zero);
     }
 
     /// <summary>Aperta a mesma tecla várias vezes (volume, por exemplo).</summary>

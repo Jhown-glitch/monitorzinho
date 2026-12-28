@@ -45,6 +45,17 @@ aqui no mesmo commit em que passa a valer.
   com a chave de depuração do runner (muda a cada compilação) e o
   Android pode exigir desinstalar antes de atualizar.
 
+- **2026-12-28 — Modo Gaming (Parte 4): telemetria + botões do ETS2.**
+  O agente lê a memória compartilhada do plugin RenCloud/scs-sdk-plugin
+  (revisão 12, `Local\SCSTelemetry`, só leitura, offsets já provados
+  pelo monitorzinho antigo) e anuncia `gaming.estado`; os botões do app
+  (`gaming.botao`) apertam as teclas padrão do jogo pelo scan code, só
+  com o ETS2 em foco no PC. Jogo fechado = `fechado`; jogo aberto sem
+  telemetria/SDK inativo/revisão incompatível = `erro` orientando
+  instalar o plugin e aceitar o aviso do SDK. A organização da tela
+  (o que aparece onde) fica no celular; o contador fica fora do
+  escopo desta parte.
+
 ## Como publicar uma versão nova
 
 1. Confere que a `main` está no estado que você quer publicar e que as
