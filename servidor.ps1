@@ -1026,14 +1026,23 @@ function Definir-Mixer($Dados) {
 
 # ETS2: tabela acao->VK ajustavel em ets.json local (fora do GitHub).
 # Padroes do jogo; se ele remapeou pro G29, edita o ets.json sem nova versao.
+$script:EtsTabelaCache = $null
+$script:EtsTabelaMtime = [datetime]::MinValue
 function Tabela-Ets {
+    $arqCache = Join-Path $Pasta 'ets.json'
+    if ($script:EtsTabelaCache -and (Test-Path -LiteralPath $arqCache)) {
+        $mt = (Get-Item -LiteralPath $arqCache).LastWriteTimeUtc
+        if ($mt -eq $script:EtsTabelaMtime) { return $script:EtsTabelaCache }
+    }
     $padrao = [ordered]@{
         motor = 0x45; freio = 0x20; luzes = 0x4C; farol = 0x4B
-        limpador = 0x50; buzina = 0x48; reboque = 0x54; camera = 0x43
+        limpador = 0x50; buzina = 0x48; reboque = 0x54; camera = 0x39
     }
     $arq = Join-Path $Pasta 'ets.json'
     if (-not (Test-Path -LiteralPath $arq)) {
         try { Set-Content -LiteralPath $arq -Value ($padrao | ConvertTo-Json) -Encoding UTF8 } catch {}
+        $script:EtsTabelaCache = $padrao
+        try { $script:EtsTabelaMtime = (Get-Item -LiteralPath $arq).LastWriteTimeUtc } catch {}
         return $padrao
     }
     try {
@@ -1042,6 +1051,12 @@ function Tabela-Ets {
             if ($null -ne $dados.$chave) { $padrao[$chave] = [int]$dados.$chave }
         }
     } catch {}
+    if ($padrao['camera'] -eq 0x43) {
+        $padrao['camera'] = 0x39
+        try { Set-Content -LiteralPath $arq -Value ($padrao | ConvertTo-Json) -Encoding UTF8 } catch {}
+    }
+    $script:EtsTabelaCache = $padrao
+    try { $script:EtsTabelaMtime = (Get-Item -LiteralPath $arq).LastWriteTimeUtc } catch {}
     return $padrao
 }
 try {
@@ -1068,7 +1083,7 @@ function Ets-EmFoco {
 function Apertar-Tecla([int]$Codigo) {
     $scan = [byte][MonitorzinhoTeclas]::MapVirtualKey([uint32]$Codigo, 0)
     [MonitorzinhoTeclas]::keybd_event([byte]$Codigo, $scan, 0, [UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 90
+    Start-Sleep -Milliseconds 180
     [MonitorzinhoTeclas]::keybd_event([byte]$Codigo, $scan, 2, [UIntPtr]::Zero)
 }
 function Executar-Ets([string]$Acao) {
@@ -1081,6 +1096,65 @@ function Executar-Ets([string]$Acao) {
         Apertar-Tecla ([int]$tabela[$Acao])
         return @{ ok = $true; mensagem = 'ok'; foco = $true }
     } catch { return @{ ok = $false; mensagem = 'falha ao apertar a tecla'; foco = $true } }
+}
+
+# Telemetria ETS2 via plugin RenCloud/scs-sdk-plugin V.1.12.1 (rev 12).
+# MMF Local\SCSTelemetry, layout scsTelemetryMap_t do header oficial
+# scs-telemetry-common.hpp; offsets derivados das zonas ancoradas do header.
+$script:EtsTeleCache = $null
+$script:EtsTeleQuando = [DateTime]::MinValue
+function Ler-TelemetriaEts {
+    $agora = Get-Date
+    if ($script:EtsTeleCache -and ($agora - $script:EtsTeleQuando).TotalMilliseconds -lt 250) {
+        return $script:EtsTeleCache
+    }
+    $resultado = @{ ativo = $false; foco = [bool](Ets-EmFoco) }
+    try {
+        Add-Type -AssemblyName System.IO.MemoryMappedFiles -ErrorAction SilentlyContinue
+        $mmf = [System.IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting('Local\SCSTelemetry')
+        try {
+            $view = $mmf.CreateViewAccessor(0, 8192, [System.IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read)
+            try {
+                $b = New-Object byte[] 8192
+                [void]$view.ReadArray(0, $b, 0, 8192)
+            } finally { $view.Dispose() }
+        } finally { $mmf.Dispose() }
+        $rev = [BitConverter]::ToUInt32($b, 40)
+        if ($b[0] -eq 0 -or $rev -ne 12) {
+            $resultado['motivo'] = 'plugin inativo ou revisao incompativel'
+        } else {
+            $f = { param($o) [BitConverter]::ToSingle($b, $o) }
+            $txt = { param($o)
+                $fim = $o; while ($fim -lt ($o + 64) -and $b[$fim] -ne 0) { $fim++ }
+                if ($fim -eq $o) { '' } else { [System.Text.Encoding]::UTF8.GetString($b, $o, $fim - $o) }
+            }
+            $dano = [Math]::Max([Math]::Max((& $f 1036), (& $f 1040)), [Math]::Max((& $f 1044), [Math]::Max((& $f 1048), (& $f 1052))))
+            $marca = & $txt 2364; $nome = & $txt 2492
+            $resultado = @{
+                ativo = $true; foco = [bool](Ets-EmFoco); pausado = ($b[4] -ne 0)
+                velocidadeKmh = [Math]::Round((& $f 948) * 3.6, 1)
+                rpm = [Math]::Round((& $f 952), 0); rpmMax = [Math]::Round((& $f 740), 0)
+                marcha = [BitConverter]::ToInt32($b, 508)
+                combustivel = [Math]::Round((& $f 1000), 1); combustivelCap = [Math]::Round((& $f 704), 1)
+                motor = ($b[1576] -ne 0); eletrica = ($b[1575] -ne 0); freio = ($b[1566] -ne 0)
+                luzes = (($b[1582] -ne 0) -or ($b[1583] -ne 0)); farolAlto = ($b[1584] -ne 0)
+                lanterna = ($b[1582] -ne 0); farolBaixo = ($b[1583] -ne 0)
+                luzNivel = $(if ($b[1584] -ne 0) { 3 } elseif ($b[1583] -ne 0) { 2 } elseif ($b[1582] -ne 0) { 1 } else { 0 })
+                setaEsq = ($b[1580] -ne 0); setaDir = ($b[1581] -ne 0)
+                limpador = ($b[1577] -ne 0); reboque = ($b[6080] -ne 0)
+                dano = [Math]::Round($dano, 3)
+                caminhao = (($marca + ' ' + $nome).Trim())
+                carga = (& $txt 2620); destino = (& $txt 2748)
+                posX = [Math]::Round([BitConverter]::ToDouble($b, 2200), 1)
+                posZ = [Math]::Round([BitConverter]::ToDouble($b, 2216), 1)
+            }
+        }
+    } catch {
+        $resultado['motivo'] = 'sem telemetria'
+    }
+    $script:EtsTeleCache = $resultado
+    $script:EtsTeleQuando = $agora
+    return $resultado
 }
 
 function Abrir-Spotify {
@@ -1130,6 +1204,8 @@ function Config-Gaming {
     $arq = Join-Path $Pasta 'gaming.json'
     if (-not (Test-Path -LiteralPath $arq)) {
         try { Set-Content -LiteralPath $arq -Value ($padrao | ConvertTo-Json) -Encoding UTF8 } catch {}
+        $script:EtsTabelaCache = $padrao
+        try { $script:EtsTabelaMtime = (Get-Item -LiteralPath $arq).LastWriteTimeUtc } catch {}
         return $padrao
     }
     try {
@@ -1452,6 +1528,10 @@ function Atender-Pedido($Stream, $Pedido) {
         $resultado = @{ ok = $false; mensagem = 'dados invalidos' }
         try { $resultado = Definir-Mixer ($Pedido.Corpo | ConvertFrom-Json) } catch {}
         Enviar-Json $stream $(if ($resultado.ok) { 200 } else { 409 }) $resultado
+        return
+    }
+    if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/ets/telemetria') {
+        Enviar-Json $Stream 200 (Ler-TelemetriaEts)
         return
     }
     if ($Pedido.Metodo -eq 'GET' -and $caminho -eq '/api/ets') {

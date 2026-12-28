@@ -114,6 +114,7 @@ body.tema-streamer #trilho button.ativo{border-color:#9146ff;background:rgba(145
 .betaCard{width:23%;margin:1%;padding:22px 10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:18px;color:#fff;font-size:21px;text-align:center;box-sizing:border-box}
 .betaCard small{display:block;font-size:13px;opacity:.65;margin-top:6px}
 #beta.semTrilho{padding:26px 44px}
+#beta.etsFull{padding:16px 24px;background:#140c04}
 
 .gauges{display:-webkit-flex;display:flex;-webkit-justify-content:space-around;justify-content:space-around;margin-top:10px}
 .gauge{width:250px;height:250px;border-radius:50%;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.18);text-align:center;padding-top:62px;box-sizing:border-box}
@@ -177,7 +178,7 @@ body.tema-streamer #trilho button.ativo{border-color:#9146ff;background:rgba(145
 <button data-destino="mesa"><svg viewBox="0 0 24 24"><path d="M5 4h3v16H5zm5.5 0h3v16h-3zM16 4h3v16h-3z"/></svg>Som</button>
 <button data-destino="gaming"><svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 5 5v1a3 3 0 0 1-5.4 1.8L15 13H9l-1.6 1.8A3 3 0 0 1 2 13v-1a5 5 0 0 1 5-5zm0 3v2H5v2h2v2h2v-2h2v-2H9v-2zm9.5.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/></svg>Gaming</button>
 <button data-destino="streamer"><svg viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5l-2 3-2-3H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm5 4v7l6-3.5z"/></svg>Streamer</button>
-<div class="selo">v9.53 alpha</div></nav>
+<div class="selo">v9.54 alpha</div></nav>
 <div id="beta"><div id="betaTitulo">Telas</div><div id="betaSub">beta</div><div id="betaGrade"></div></div>
 <div id="abertura"><div class="logo">monitorzinho</div><div class="linha"></div><div class="status" id="aberturaStatus">conectando…</div></div><div id="noite"></div>
 <script src="fotos.js"></script>
@@ -762,37 +763,155 @@ function atualizarMesa(){
  });
 }
 setInterval(atualizarMesa,3000);
-var etsEstado={};
+var etsTimer=null, etsTele=null;
+function etsParar(){if(etsTimer){clearInterval(etsTimer);etsTimer=null;}}
 function desenharEts(){
- var botoes=[['motor','Motor'],['freio','Freio estacion.'],['luzes','Luzes'],['farol','Farol alto'],
-             ['limpador','Limpador'],['buzina','Buzina'],['reboque','Reboque'],['camera','Câmera']];
- telaGenerica('ETS2',
- '<div style="height:545px;overflow:hidden"><div id="etsFoco" style="font-size:26px;text-align:center;height:36px;opacity:.9">conferindo o jogo…</div>'+
- '<div style="overflow:hidden;margin-top:14px">'+botoes.map(function(b){
-  return '<button class="etsBtn" data-acao="'+b[0]+'" style="width:23%;height:170px;margin:0 1% 16px 0;float:left;background:rgba(255,255,255,.08);border:2px solid #ffd400;border-radius:22px;color:#fff;font-size:29px;font-weight:800">'+b[1]+'</button>';}).join('')+
- '</div><div id="etsMsg" style="font-size:24px;text-align:center;height:34px;opacity:.85">destaque é estimativa do toque, não leitura do jogo</div></div>');
- function foco(){
-  if(telaAtual!=='ets'&&telaAtual!=='gaming')return;
-  pedir('api/ets',function(r){var e=document.getElementById('etsFoco');
-   if(e)e.textContent=r&&r.foco?'🚛 ETS2 em foco — pode apertar':'⚠ ETS2 não está em foco no PC';});
+ etsParar();
+ trilhoMostrar(false);
+ var botoes=[['motor','MOTOR'],['freio','FREIO MÃO'],['luzes','LUZES'],['farol','FAROL ALTO'],
+             ['limpador','LIMPADOR'],['buzina','BUZINA'],['reboque','REBOQUE'],['camera','CÂMERA']];
+ var ind=function(id,rot){return '<span id="ind-'+id+'" style="display:inline-block;padding:8px 14px;margin:0 5px 6px 0;border-radius:16px;background:rgba(255,255,255,.07);color:rgba(255,255,255,.35);font-size:20px;font-weight:800;border:2px solid rgba(255,255,255,.12)">'+rot+' <span id="ind-'+id+'-nivel" style="font-weight:400;font-size:17px"></span></span>';};
+ var b=document.getElementById('beta');b.className='gamer semTrilho etsFull';
+ document.getElementById('betaTitulo').innerHTML='';
+ document.getElementById('betaSub').textContent='';
+ document.getElementById('betaGrade').innerHTML='<div style="width:100%;height:768px;overflow:hidden;position:relative">'+
+ '<div style="height:52px;overflow:hidden">'+
+  '<span id="etsPonto" style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#ff5252;vertical-align:middle;margin:14px 10px 0 4px"></span>'+
+  '<span id="etsStatusTxt" style="font-size:20px;opacity:.8;vertical-align:middle">conferindo o jogo…</span>'+
+  '<button id="etsFechar" style="float:right;width:58px;height:48px;background:rgba(255,255,255,.10);border:2px solid rgba(255,255,255,.25);border-radius:14px;color:#fff;font-size:26px;font-weight:800">✕</button>'+
+ '</div>'+
+ '<div style="overflow:hidden;height:428px">'+
+  '<div style="float:left;width:420px;text-align:center;padding-top:6px">'+
+   '<div style="width:396px;height:396px;margin:0 auto;border-radius:50%;background:radial-gradient(circle at 50% 42%,#2a1a08,#120b04 72%);border:7px solid #ff9a3c;box-sizing:border-box;padding-top:92px">'+
+   '<div id="etsVel" style="font-size:132px;font-weight:800;line-height:1;color:#ffb020">--</div>'+
+   '<div style="font-size:26px;opacity:.75;letter-spacing:3px">km/h</div></div></div>'+
+  '<div style="float:left;width:500px;padding:14px 22px 0 22px;box-sizing:border-box">'+
+   '<div style="font-size:21px;opacity:.75;letter-spacing:2px">ROTAÇÃO <span id="etsRpmTxt" style="float:right;opacity:1;color:#ffb020;font-weight:800">-- rpm</span></div>'+
+   '<div style="height:26px;background:rgba(255,255,255,.12);border-radius:13px;margin:7px 0 16px;overflow:hidden"><div id="etsRpm" style="height:26px;width:0;background:#ff9a3c;border-radius:13px"></div></div>'+
+   '<div style="font-size:21px;opacity:.75;letter-spacing:2px">COMBUSTÍVEL <span id="etsFuelTxt" style="float:right;opacity:1;color:#ffb020;font-weight:800">--</span></div>'+
+   '<div style="height:26px;background:rgba(255,255,255,.12);border-radius:13px;margin:7px 0 14px;overflow:hidden"><div id="etsFuel" style="height:26px;width:0;background:#ffd400;border-radius:13px"></div></div>'+
+   '<div id="etsInfo" style="font-size:22px;opacity:.9;line-height:1.3;min-height:58px">sem telemetria — abra o jogo e aceite o SDK</div>'+
+   '<div style="font-size:17px;opacity:.65;letter-spacing:2px;margin-top:4px">POSIÇÃO <span id="etsPos" style="float:right;letter-spacing:0">—</span></div>'+
+   '<canvas id="etsGps" width="456" height="104" style="display:block;width:456px;height:104px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:14px;margin-top:5px"></canvas>'+
+   '<div style="font-size:15px;opacity:.5;margin-top:3px">rastro da posição do caminhão · o jogo não entrega a rota</div>'+
+  '</div>'+
+  '<div style="float:right;width:280px;text-align:center;padding-top:14px">'+
+   '<div style="font-size:21px;opacity:.75;letter-spacing:3px">MARCHA</div>'+
+   '<div id="etsMarcha" style="font-size:190px;font-weight:800;line-height:1.05;color:#fff">-</div>'+
+   '<div id="etsDano" style="font-size:23px;opacity:.85"></div>'+
+  '</div>'+
+ '</div>'+
+ '<div style="text-align:center;height:56px;padding-top:6px">'+ind('motor','MOTOR')+ind('freio','FREIO')+ind('luzes','LUZES')+ind('farol','ALTO')+ind('setaE','◀ SETA')+ind('setaD','SETA ▶')+ind('limpador','LIMPADOR')+ind('reboque','REBOQUE')+'</div>'+
+ '<div style="overflow:hidden">'+botoes.map(function(bt){
+  return '<button class="etsBtn" data-acao="'+bt[0]+'" style="width:11.6%;height:118px;margin:0 .9% 0 0;float:left;background:linear-gradient(180deg,#3a2a12,#1d1306);border:3px solid #ff9a3c;border-radius:18px;color:#ffd9a8;font-size:21px;font-weight:800;padding:4px;box-sizing:border-box">'+bt[1]+'</button>';}).join('')+
+ '</div><div id="etsMsg" style="font-size:21px;text-align:center;height:30px;opacity:.9;margin-top:6px"></div></div>';
+ var fechar=document.getElementById('etsFechar'), fechou=0;
+ function sair(e){e.stopPropagation();if(e.preventDefault)e.preventDefault();
+  var agora=Date.now();if(agora-fechou<450)return;fechou=agora;ultimoToque=agora;etsParar();
+  document.getElementById('beta').className='';
+  if(gamingJogo==='ets'){gamingJogo=null;desenharGaming();}
+  else mostrarMenuTelas();}
+ fechar.addEventListener('touchend',sair);fechar.addEventListener('click',sair);
+ var trilha=[];
+ function desenharGps(t){
+  var cv=document.getElementById('etsGps');if(!cv||!cv.getContext)return;
+  var ctx=cv.getContext('2d');ctx.clearRect(0,0,456,104);
+  if(!t||!t.ativo||t.posX==null){trilha=[];return;}
+  var ult=trilha[trilha.length-1];
+  if(!ult||Math.abs(ult[0]-t.posX)>2||Math.abs(ult[1]-t.posZ)>2){trilha.push([t.posX,t.posZ]);if(trilha.length>160)trilha.shift();}
+  var minX=1e18,maxX=-1e18,minZ=1e18,maxZ=-1e18,i;
+  for(i=0;i<trilha.length;i++){minX=Math.min(minX,trilha[i][0]);maxX=Math.max(maxX,trilha[i][0]);minZ=Math.min(minZ,trilha[i][1]);maxZ=Math.max(maxZ,trilha[i][1]);}
+  var esc=Math.min(416/Math.max(40,maxX-minX),72/Math.max(20,maxZ-minZ));
+  ctx.strokeStyle='#ff9a3c';ctx.lineWidth=3;ctx.beginPath();
+  for(i=0;i<trilha.length;i++){var x=228+(trilha[i][0]-(minX+maxX)/2)*esc,y=52+(trilha[i][1]-(minZ+maxZ)/2)*esc;
+   if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+  ctx.stroke();
+  var lx=228+(t.posX-(minX+maxX)/2)*esc,ly=52+(t.posZ-(minZ+maxZ)/2)*esc;
+  ctx.fillStyle='#00e676';ctx.beginPath();ctx.arc(lx,ly,7,0,6.3);ctx.fill();
  }
- foco(); setTimeout(foco,3000);
+ function acender(id,ligado,cor,nivel){
+  var e=document.getElementById('ind-'+id);if(!e)return;
+  e.style.background=ligado?(cor||'#ffb020'):'rgba(255,255,255,.07)';
+  e.style.color=ligado?'#1a1006':'rgba(255,255,255,.35)';
+  e.style.borderColor=ligado?(cor||'#ffb020'):'rgba(255,255,255,.12)';
+  var n=document.getElementById('ind-'+id+'-nivel');if(n)n.textContent=nivel||'';
+ }
+ function pintarBtn(acao,ligado){
+  var bs=document.getElementsByClassName('etsBtn');
+  for(var i=0;i<bs.length;i++)if(bs[i].getAttribute('data-acao')===acao){
+   bs[i].style.background=ligado?'#ffb020':'linear-gradient(180deg,#3a2a12,#1d1306)';
+   bs[i].style.color=ligado?'#1a1006':'#ffd9a8';}
+ }
+ function pintar(t){
+  etsTele=t;
+  var ponto=document.getElementById('etsPonto');if(!ponto)return;
+  var txt=document.getElementById('etsStatusTxt');
+  if(!t||!t.ativo){
+   ponto.style.background='#ff5252';
+   txt.textContent=(t&&t.foco)?'jogo aberto, sem telemetria — aceite o SDK':'não conectado';
+   document.getElementById('etsVel').textContent='--';
+   document.getElementById('etsMarcha').textContent='-';
+   document.getElementById('etsRpm').style.width='0';
+   document.getElementById('etsFuel').style.width='0';
+   document.getElementById('etsRpmTxt').textContent='-- rpm';
+   document.getElementById('etsFuelTxt').textContent='--';
+   document.getElementById('etsInfo').textContent='botões funcionam sem telemetria, mas sem feedback de estado';
+   document.getElementById('etsDano').textContent='';
+   document.getElementById('etsPos').textContent='—';
+   desenharGps(null);
+   ['motor','freio','luzes','farol','setaE','setaD','limpador','reboque'].forEach(function(id){acender(id,false);});
+   ['motor','freio','luzes','farol','limpador','reboque'].forEach(function(a){pintarBtn(a,false);});
+   return;
+  }
+  ponto.style.background=t.foco?'#00e676':'#ff5252';
+  txt.textContent=t.pausado?'jogo pausado':(t.foco?'conectado':'fora de foco no PC');
+  document.getElementById('etsVel').textContent=Math.round(Math.abs(t.velocidadeKmh||0));
+  var m=t.marcha;document.getElementById('etsMarcha').textContent=(m===0?'N':(m<0?'R'+Math.abs(m):m));
+  var rpmMax=t.rpmMax>0?t.rpmMax:2500;
+  document.getElementById('etsRpm').style.width=Math.max(0,Math.min(100,(t.rpm||0)/rpmMax*100))+'%';
+  document.getElementById('etsRpmTxt').textContent=Math.round(t.rpm||0)+' rpm';
+  if(t.combustivelCap>0){
+   document.getElementById('etsFuel').style.width=Math.max(0,Math.min(100,t.combustivel/t.combustivelCap*100))+'%';
+   document.getElementById('etsFuelTxt').textContent=Math.round(t.combustivel)+' / '+Math.round(t.combustivelCap)+' L';
+  }
+  var info=[];
+  if(t.caminhao)info.push(t.caminhao);
+  if(t.carga)info.push('carga: '+t.carga+(t.destino?' → '+t.destino:''));
+  else if(t.destino)info.push('destino: '+t.destino);
+  document.getElementById('etsInfo').textContent=info.join(' · ')||'telemetria ativa';
+  document.getElementById('etsDano').textContent=(t.dano!=null)?('dano '+Math.round(t.dano*100)+'%'):'';
+  document.getElementById('etsPos').textContent=(t.posX!=null)?(Math.round(t.posX)+', '+Math.round(t.posZ)):'—';
+  desenharGps(t);
+  var nivelLuz=(t.luzNivel!=null)?t.luzNivel:(t.farolAlto?3:(t.luzes?2:0));
+  var nomeLuz=['desligada','lanterna','baixo','alto'][nivelLuz]||'';
+  acender('motor',!!t.motor,'#00e676');acender('freio',!!t.freio,'#ff5252');
+  acender('luzes',nivelLuz>0,'#ffb020',nomeLuz);acender('farol',!!t.farolAlto,'#40c4ff');
+  acender('setaE',!!t.setaEsq,'#00e676');acender('setaD',!!t.setaDir,'#00e676');
+  acender('limpador',!!t.limpador,'#40c4ff',t.limpador?'ligado':'desligado');acender('reboque',!!t.reboque,'#ffd400');
+  pintarBtn('motor',!!t.motor);pintarBtn('freio',!!t.freio);
+  pintarBtn('luzes',nivelLuz>0);pintarBtn('farol',!!t.farolAlto);
+  pintarBtn('limpador',!!t.limpador);pintarBtn('reboque',!!t.reboque);
+ }
+ function atualizar(){
+  if(telaAtual!=='ets'&&gamingJogo!=='ets'){etsParar();return;}
+  pedir('api/ets/telemetria',pintar);
+ }
+ atualizar();etsTimer=setInterval(atualizar,700);
  var btns=document.getElementsByClassName('etsBtn');
- for(var i=0;i<btns.length;i++)(function(b){
+ for(var i=0;i<btns.length;i++)(function(bt){
   var ultimo=0;
   function agir(e){e.stopPropagation();if(e.preventDefault)e.preventDefault();
-   var agora=Date.now();if(agora-ultimo<500)return;ultimo=agora;ultimoToque=agora;
-   var acao=b.getAttribute('data-acao');
+   var agora=Date.now();if(agora-ultimo<450)return;ultimo=agora;ultimoToque=agora;
+   var acao=bt.getAttribute('data-acao');
+   bt.style.background='#ffffff';bt.style.color='#1a1006';
+   setTimeout(atualizar,300);
    postJson('api/ets',{acao:acao},function(r){
-    var m=document.getElementById('etsMsg');
-    if(r&&r.ok){etsEstado[acao]=!etsEstado[acao];
-     b.style.background=etsEstado[acao]?'rgba(255,212,0,.35)':'rgba(255,255,255,.08)';
-     if(m)m.textContent='ok · destaque é estimativa do toque';}
-    else if(m)m.textContent=(r&&r.mensagem)||'sem resposta do notebook';
-    foco();
+    var msg=document.getElementById('etsMsg');
+    if(msg)msg.textContent=(r&&r.ok)?'':((r&&r.mensagem)||'sem resposta do notebook');
+    setTimeout(atualizar,350);
    });
   }
-  b.addEventListener('touchend',agir);b.addEventListener('click',agir);
+  bt.addEventListener('touchstart',agir);bt.addEventListener('click',agir);
  })(btns[i]);
 }
 
@@ -812,9 +931,9 @@ function irPara(id){
 }
 function desenharGaming(){
  if(gamingJogo==='gta'){tema('gta');desenharMapa();voltarJogoBtn();return;}
- if(gamingJogo==='ets'){tema('ets');desenharEts();voltarJogoBtn();return;}
+ if(gamingJogo==='ets'){tema('ets');desenharEts();return;}
  if(gamingJogo==='soulframe'){tema('soulframe');desenharSoulframe();return;}
- tema('gaming');
+ tema('gaming');trilhoMostrar(true,'gaming');document.getElementById('beta').className='';
  var selo=function(id){var g=gamingStatus&&gamingStatus[id];
   return g&&g.rodando?'<span class="chip" style="background:#00c853;color:#04120a;font-weight:800">● rodando'+(g.provavel?' (provável)':'')+'</span>':'<span class="chip">não detectado</span>';};
  telaGenerica('MODO GAMING','<div style="height:545px;overflow:hidden">'+
