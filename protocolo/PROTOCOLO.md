@@ -1,6 +1,6 @@
 # Bastidor — protocolo agente ⇄ app
 
-Versão do protocolo: **1** · Status: rascunho da Parte 0 (2026-12-28), aguardando aprovação do Davi
+Versão do protocolo: **1** · Status: rascunho da Parte 0 (2026-12-28), aprovado em essência pelo Davi em 2026-12-28
 
 Este documento é o contrato entre o agente no PC (C#/.NET) e o aplicativo
 Android (Kotlin). Os dois lados nascem separados, mas falam exatamente isto.
@@ -25,14 +25,18 @@ Mudou o protocolo, muda a versão e este documento no mesmo commit.
   endereço, porta e PIN de pareamento.
 - Porta padrão do agente: **8766** (uma acima da 8765 do monitorzinho
   antigo, para os dois poderem coexistir durante a transição).
+- Endereço da conversa: **`ws://IP-DO-PC:8766/ws`**. Um GET comum na
+  porta responde um JSON de saúde (serviço, versão, nome do PC).
 
 ## 3. Pareamento e confiança
 
 1. No PC, o usuário clica em "Parear aparelho" na bandeja. O agente gera um
    **PIN de 6 dígitos**, válido por 5 minutos e para um uso só, e mostra
    também o QR code equivalente.
-2. O app envia o PIN uma única vez. Se conferir, o agente devolve um
-   **token** longo e aleatório, guardado pelo app.
+2. O app envia o PIN uma única vez, na mesma conexão, como
+   `nucleo.parear` com `dados {pin, aparelho}` e um `id`. Se conferir, o
+   agente responde `resposta` com `ok: true` e um **token** longo e
+   aleatório, guardado pelo app, que então reconecta apresentando o token.
 3. Dali em diante, toda conexão apresenta o token. Sem token válido, o
    agente não aceita comando nenhum.
 4. O PC lista os aparelhos pareados e pode **revogar** qualquer um; aparelho

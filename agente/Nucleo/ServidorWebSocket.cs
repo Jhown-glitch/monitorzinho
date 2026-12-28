@@ -1,0 +1,456 @@
+using System.Net;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Bastidor.Agente.Deck;
+using Bastidor.Agente.Midia;
+
+namespace Bastidor.Agente.Nucleo;
+
+/// <summary>
+/// Servidor local do agente: HTTP simples para saúde + WebSocket para a
+/// conversa com o app, na porta 8766, seguindo protocolo/PROTOCOLO.md.
+/// Fluxo de uma conexão:
+///   1. App conecta e manda "ola" (com token, se já pareou).
+///   2. Agente responde "ola" dizendo se está pareado.
+///   3. Sem token, só aceita "nucleo.parear" com o PIN da bandeja;
+///      certo o PIN, devolve o token na "resposta".
+///   4. Pareado, recebe o retrato inicial (nucleo/midia/deck) e depois
+///      só as mudanças. Comandos levam "id" e ganham "resposta".
+///   5. "ping" a cada 15s; silêncio de 45s derruba a conexão.
+/// </summary>
+internal sealed class ServidorWebSocket : IDisposable
+{
+    private readonly Pareamento _pareamento;
+    private readonly ModuloMidia _midia;
+    private readonly ModuloDeck _deck;
+    private readonly HttpListener _ouvinte = new();
+    private readonly List<Cliente> _clientes = new();
+    private readonly object _cadeadoClientes = new();
+    private CancellationTokenSource? _cancelar;
+
+    /// <summary>true se conseguiu escutar na rede toda; false se caiu para só este PC.</summary>
+    public bool EscutandoNaRede { get; private set; }
+
+    public ServidorWebSocket(Pareamento pareamento, ModuloMidia midia, ModuloDeck deck)
+    {
+        _pareamento = pareamento;
+        _midia = midia;
+        _deck = deck;
+        _midia.EstadoMudou += estado =>
+            Transmitir(new JsonObject { ["tipo"] = "midia.estado", ["dados"] = estado });
+        _pareamento.AparelhoRevogado += token =>
+        {
+            lock (_cadeadoClientes)
+            {
+                foreach (var cliente in _clientes.Where(c => c.Token == token).ToList())
+                    cliente.Desconectar("Aparelho revogado no PC.");
+            }
+        };
+    }
+
+    public void Iniciar()
+    {
+        // Escutar em todos os endereços (+) pode exigir permissão no Windows
+        // (reserva de URL). Se não der, cai para só este PC e registra —
+        // a bandeja avisa o usuário para rodar como administrador uma vez
+        // ou liberar com: netsh http add urlacl url=http://+:8766/ user=Todos
+        try
+        {
+            _ouvinte.Prefixes.Add($"http://+:{Configuracao.Porta}/");
+            _ouvinte.Start();
+            EscutandoNaRede = true;
+        }
+        catch (HttpListenerException ex)
+        {
+            Configuracao.RegistrarLog(
+                $"sem permissão para escutar na rede ({ex.Message}); usando só 127.0.0.1");
+            _ouvinte.Prefixes.Clear();
+            _ouvinte.Prefixes.Add($"http://127.0.0.1:{Configuracao.Porta}/");
+            _ouvinte.Start();
+            EscutandoNaRede = false;
+        }
+        _cancelar = new CancellationTokenSource();
+        _ = AceitarAsync(_cancelar.Token);
+        Configuracao.RegistrarLog(
+            $"servidor no ar na porta {Configuracao.Porta} (rede: {EscutandoNaRede})");
+    }
+
+    private async Task AceitarAsync(CancellationToken cancelar)
+    {
+        while (!cancelar.IsCancellationRequested)
+        {
+            HttpListenerContext contexto;
+            try
+            {
+                contexto = await _ouvinte.GetContextAsync();
+            }
+            catch (Exception) when (cancelar.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                Configuracao.RegistrarLog($"erro aceitando conexão: {ex.Message}");
+                continue;
+            }
+
+            if (contexto.Request.IsWebSocketRequest)
+            {
+                _ = AtenderClienteAsync(contexto);
+            }
+            else
+            {
+                // GET comum: resposta de saúde, útil para testar no navegador.
+                var corpo = Encoding.UTF8.GetBytes(new JsonObject
+                {
+                    ["servico"] = "bastidor",
+                    ["versao"] = Configuracao.VersaoAgente,
+                    ["protocolo"] = Configuracao.VersaoProtocolo,
+                    ["pc"] = Configuracao.NomeDoPc,
+                }.ToJsonString());
+                contexto.Response.ContentType = "application/json; charset=utf-8";
+                contexto.Response.ContentLength64 = corpo.Length;
+                await contexto.Response.OutputStream.WriteAsync(corpo, cancelar);
+                contexto.Response.Close();
+            }
+        }
+    }
+
+    private async Task AtenderClienteAsync(HttpListenerContext contexto)
+    {
+        Cliente? cliente = null;
+        try
+        {
+            var aceito = await contexto.AcceptWebSocketAsync(subProtocol: null);
+            cliente = new Cliente(aceito.WebSocket);
+            lock (_cadeadoClientes) _clientes.Add(cliente);
+            Configuracao.RegistrarLog(
+                $"app conectou de {contexto.Request.RemoteEndPoint}");
+            await ConversarAsync(cliente);
+        }
+        catch (Exception ex)
+        {
+            Configuracao.RegistrarLog($"conexão encerrada com erro: {ex.Message}");
+        }
+        finally
+        {
+            if (cliente is not null)
+            {
+                lock (_cadeadoClientes) _clientes.Remove(cliente);
+                cliente.Dispose();
+            }
+        }
+    }
+
+    private async Task ConversarAsync(Cliente cliente)
+    {
+        using var cancelar = new CancellationTokenSource();
+        var vigia = VigiarSilencioAsync(cliente, cancelar.Token);
+        try
+        {
+            while (cliente.Aberto)
+            {
+                var texto = await cliente.ReceberTextoAsync(cancelar.Token);
+                if (texto is null) break;
+                cliente.UltimoSinal = DateTime.Now;
+
+                JsonObject? mensagem;
+                try
+                {
+                    mensagem = JsonNode.Parse(texto) as JsonObject;
+                }
+                catch (JsonException)
+                {
+                    continue; // mensagem ilegível é ignorada, nunca derruba
+                }
+                if (mensagem is null) continue;
+
+                await TratarMensagemAsync(cliente, mensagem);
+            }
+        }
+        finally
+        {
+            cancelar.Cancel();
+            try { await vigia; } catch { /* vigia só observa */ }
+        }
+    }
+
+    /// <summary>Manda "ping" a cada 15s e derruba quem ficar 45s em silêncio.</summary>
+    private async Task VigiarSilencioAsync(Cliente cliente, CancellationToken cancelar)
+    {
+        while (!cancelar.IsCancellationRequested && cliente.Aberto)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(15), cancelar)
+                .ContinueWith(_ => { }, TaskScheduler.Default);
+            if (cancelar.IsCancellationRequested || !cliente.Aberto) break;
+            if (DateTime.Now - cliente.UltimoSinal > TimeSpan.FromSeconds(45))
+            {
+                cliente.Desconectar("Silêncio longo demais.");
+                break;
+            }
+            await cliente.EnviarAsync(new JsonObject { ["tipo"] = "ping" });
+        }
+    }
+
+    private async Task TratarMensagemAsync(Cliente cliente, JsonObject mensagem)
+    {
+        var tipo = mensagem["tipo"]?.GetValue<string>() ?? "";
+        var id = mensagem["id"]?.ToString();
+        var dados = mensagem["dados"] as JsonObject;
+
+        switch (tipo)
+        {
+            case "pong":
+                return;
+
+            case "ola":
+                await TratarOlaAsync(cliente, mensagem);
+                return;
+
+            case "nucleo.parear":
+            {
+                var pin = dados?["pin"]?.GetValue<string>() ?? "";
+                var aparelho = dados?["aparelho"]?.GetValue<string>()
+                               ?? cliente.NomeAparelho;
+                var token = _pareamento.TentarParear(pin, aparelho, out var erro);
+                if (token is null)
+                {
+                    await ResponderAsync(cliente, id, ok: false, erro: erro);
+                }
+                else
+                {
+                    cliente.Token = token;
+                    cliente.NomeAparelho = aparelho;
+                    await ResponderAsync(cliente, id, ok: true,
+                        extras: new JsonObject { ["token"] = token });
+                    await EnviarRetratoInicialAsync(cliente);
+                }
+                return;
+            }
+        }
+
+        // Daqui para baixo, só aparelho pareado comanda.
+        if (!_pareamento.TokenValido(cliente.Token))
+        {
+            await ResponderAsync(cliente, id, ok: false,
+                erro: "Aparelho não pareado. Pareia pelo PIN mostrado no PC.");
+            return;
+        }
+
+        switch (tipo)
+        {
+            case "midia.comando":
+            {
+                var comando = dados?["comando"]?.GetValue<string>() ?? "";
+                var erro = _midia.ExecutarComando(comando, dados);
+                await ResponderAsync(cliente, id, ok: erro is null, erro: erro);
+                break;
+            }
+            case "deck.acionar":
+            {
+                var atalho = dados?["id"]?.GetValue<string>() ?? "";
+                var erro = _deck.Acionar(atalho);
+                await ResponderAsync(cliente, id, ok: erro is null, erro: erro);
+                break;
+            }
+            case "nucleo.estado":
+                await cliente.EnviarAsync(MensagemNucleo());
+                break;
+            case "midia.estado":
+                await cliente.EnviarAsync(new JsonObject
+                {
+                    ["tipo"] = "midia.estado",
+                    ["dados"] = await _midia.EstadoAtualAsync(),
+                });
+                break;
+            case "deck.estado":
+                await cliente.EnviarAsync(new JsonObject
+                {
+                    ["tipo"] = "deck.estado",
+                    ["dados"] = _deck.Estado(),
+                });
+                break;
+            default:
+                // Mensagem desconhecida é ignorada (protocolo, seção 1).
+                Configuracao.RegistrarLog($"mensagem desconhecida ignorada: {tipo}");
+                break;
+        }
+    }
+
+    private async Task TratarOlaAsync(Cliente cliente, JsonObject mensagem)
+    {
+        var protocoloApp = mensagem["protocolo"] is JsonValue pv && pv.TryGetValue<int>(out var pvInt) ? pvInt : 0;
+        cliente.NomeAparelho = mensagem["aparelho"]?.GetValue<string>() ?? "Aparelho";
+        var token = mensagem["token"]?.GetValue<string>();
+        cliente.Token = _pareamento.TokenValido(token) ? token : null;
+
+        await cliente.EnviarAsync(new JsonObject
+        {
+            ["tipo"] = "ola",
+            ["de"] = "agente",
+            ["protocolo"] = Configuracao.VersaoProtocolo,
+            ["agente"] = Configuracao.VersaoAgente,
+            ["pc"] = Configuracao.NomeDoPc,
+            ["pareado"] = cliente.Token is not null,
+            ["modulos"] = new JsonArray { "nucleo", "midia", "deck" },
+        });
+
+        if (protocoloApp != Configuracao.VersaoProtocolo)
+        {
+            cliente.Desconectar("Versões de protocolo diferentes. Atualiza o agente ou o app.");
+            return;
+        }
+        if (cliente.Token is not null)
+            await EnviarRetratoInicialAsync(cliente);
+    }
+
+    /// <summary>Logo após parear/conectar: nucleo + midia + deck de uma vez.</summary>
+    private async Task EnviarRetratoInicialAsync(Cliente cliente)
+    {
+        await cliente.EnviarAsync(MensagemNucleo());
+        await cliente.EnviarAsync(new JsonObject
+        {
+            ["tipo"] = "midia.estado",
+            ["dados"] = await _midia.EstadoAtualAsync(),
+        });
+        await cliente.EnviarAsync(new JsonObject
+        {
+            ["tipo"] = "deck.estado",
+            ["dados"] = _deck.Estado(),
+        });
+    }
+
+    private JsonObject MensagemNucleo() => new()
+    {
+        ["tipo"] = "nucleo.estado",
+        ["dados"] = new JsonObject
+        {
+            ["pc"] = Configuracao.NomeDoPc,
+            ["versao"] = Configuracao.VersaoAgente,
+            ["modulos"] = new JsonObject
+            {
+                ["midia"] = "ok",
+                ["deck"] = "ok",
+            },
+        },
+    };
+
+    private static Task ResponderAsync(Cliente cliente, string? id, bool ok,
+        string? erro = null, JsonObject? extras = null)
+    {
+        var resposta = new JsonObject
+        {
+            ["tipo"] = "resposta",
+            ["id"] = id,
+            ["ok"] = ok,
+        };
+        if (erro is not null) resposta["erro"] = erro;
+        if (extras is not null)
+            foreach (var (chave, valor) in extras)
+                resposta[chave] = valor?.DeepClone();
+        return cliente.EnviarAsync(resposta);
+    }
+
+    /// <summary>Manda uma mensagem para todos os aparelhos pareados conectados.</summary>
+    private void Transmitir(JsonObject mensagem)
+    {
+        List<Cliente> destinos;
+        lock (_cadeadoClientes)
+            destinos = _clientes.Where(c => c.Token is not null).ToList();
+        foreach (var cliente in destinos)
+            _ = cliente.EnviarAsync(mensagem);
+    }
+
+    public void Dispose()
+    {
+        _cancelar?.Cancel();
+        lock (_cadeadoClientes)
+        {
+            foreach (var cliente in _clientes) cliente.Dispose();
+            _clientes.Clear();
+        }
+        _ouvinte.Close();
+    }
+
+    /// <summary>Uma conexão de app: socket, identidade e envio serializado.</summary>
+    private sealed class Cliente : IDisposable
+    {
+        private readonly WebSocket _socket;
+        private readonly SemaphoreSlim _cadeadoEnvio = new(1, 1);
+
+        public string? Token { get; set; }
+        public string NomeAparelho { get; set; } = "Aparelho";
+        public DateTime UltimoSinal { get; set; } = DateTime.Now;
+        public bool Aberto => _socket.State == WebSocketState.Open;
+
+        public Cliente(WebSocket socket) => _socket = socket;
+
+        public async Task EnviarAsync(JsonObject mensagem)
+        {
+            if (!Aberto) return;
+            var bytes = Encoding.UTF8.GetBytes(mensagem.ToJsonString());
+            await _cadeadoEnvio.WaitAsync();
+            try
+            {
+                if (Aberto)
+                    await _socket.SendAsync(bytes, WebSocketMessageType.Text,
+                        endOfMessage: true, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                Configuracao.RegistrarLog($"erro enviando ao app: {ex.Message}");
+            }
+            finally
+            {
+                _cadeadoEnvio.Release();
+            }
+        }
+
+        /// <summary>Recebe uma mensagem de texto completa; null se a conexão acabou.</summary>
+        public async Task<string?> ReceberTextoAsync(CancellationToken cancelar)
+        {
+            var buffer = new byte[16 * 1024];
+            using var memoria = new MemoryStream();
+            while (true)
+            {
+                WebSocketReceiveResult resultado;
+                try
+                {
+                    resultado = await _socket.ReceiveAsync(buffer, cancelar);
+                }
+                catch (Exception)
+                {
+                    return null;
+                }
+                if (resultado.MessageType == WebSocketMessageType.Close)
+                    return null;
+                memoria.Write(buffer, 0, resultado.Count);
+                if (resultado.EndOfMessage)
+                    return Encoding.UTF8.GetString(memoria.ToArray());
+            }
+        }
+
+        public void Desconectar(string motivo)
+        {
+            try
+            {
+                if (_socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+                    _ = _socket.CloseAsync(WebSocketCloseStatus.NormalClosure,
+                        motivo, CancellationToken.None);
+            }
+            catch
+            {
+                // Já caiu; nada a fazer.
+            }
+        }
+
+        public void Dispose()
+        {
+            Desconectar("Agente encerrando.");
+            _socket.Dispose();
+            _cadeadoEnvio.Dispose();
+        }
+    }
+}

@@ -1,0 +1,10 @@
+# Arquivos gerados pela compilação do Android (não vão para o GitHub)
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/

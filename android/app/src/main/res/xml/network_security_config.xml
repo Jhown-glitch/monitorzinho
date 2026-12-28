@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Segurança de rede do Bastidor.
+
+  O agente do PC fala HTTP/WebSocket sem criptografia dentro da rede de casa
+  (decisão consciente da planta, protegida pelo token de pareamento).
+  O Android não permite liberar "só IPs privados" por este arquivo
+  (domain-config não aceita faixas de IP), então a trava real fica no código:
+  o app só conecta em endereços privados/link-local validados antes de abrir
+  o WebSocket (ver RedeLocal.kt). Aqui liberamos o texto puro apenas para
+  localhost e nomes .local, e a base fica liberada para o IP privado que o
+  código já validou.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">localhost</domain>
+        <domain includeSubdomains="true">local</domain>
+    </domain-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

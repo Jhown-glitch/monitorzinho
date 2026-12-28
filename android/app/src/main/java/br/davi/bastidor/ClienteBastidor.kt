@@ -1,0 +1,326 @@
+package br.davi.bastidor
+
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Cliente WebSocket do Bastidor: fala o protocolo com o agente do PC.
+ *
+ * Endereço: ws://IP:8766/ws (o caminho /ws não estava fechado no
+ * PROTOCOLO.md; fica definido aqui e documentado no README do app —
+ * o agente deve usar o mesmo).
+ *
+ * Fluxo: conecta, manda `ola` (com token, se já pareado), recebe o `ola`
+ * do agente e os retratos de estado (`midia.estado`, `deck.estado`).
+ * Comandos levam `id` e o agente confirma com `resposta`.
+ * Se cair, reconecta sozinho com espera crescente (2s, 4s, 8s... até 30s).
+ */
+class ClienteBastidor {
+
+    /** Avisos para a tela. Todos chamados na thread principal. */
+    interface Ouvinte {
+        fun conexaoMudou(estado: EstadoConexao, nomePc: String)
+        fun midiaMudou(estado: EstadoMidia)
+        fun deckMudou(atalhos: List<AtalhoDeck>)
+        /** Pareamento deu certo; a tela guarda o token e reconecta. */
+        fun pareado(token: String)
+        /** Erro para mostrar ao usuário, em português simples. */
+        fun erro(mensagem: String)
+        /** Token recusado/revogado: voltar para a tela de pareamento. */
+        fun tokenRecusado()
+    }
+
+    var ouvinte: Ouvinte? = null
+
+    private val principal = Handler(Looper.getMainLooper())
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        // O agente manda ping a cada 15s; 45s de silêncio = caiu.
+        .readTimeout(45, TimeUnit.SECONDS)
+        .build()
+
+    private var socket: WebSocket? = null
+    private var pcAtual: PcEncontrado? = null
+    private var tokenAtual: String = ""
+    private var pinPendente: String? = null
+    private var nomePcAgente: String = ""
+
+    // Reconexão automática: só quando já pareado e sem desligar na mão.
+    private var querConectado = false
+    private var tentativa = 0
+    private val proximoId = AtomicInteger(1)
+
+    /** Conecta (ou reconecta) no PC. Com PIN, faz o pareamento. */
+    fun conectar(pc: PcEncontrado, token: String, pin: String? = null) {
+        if (!RedeLocal.ehEnderecoLocal(pc.ip)) {
+            avisarErro("Esse endereço não é da rede de casa. Confira o IP do PC.")
+            return
+        }
+        desconectar(interno = true)
+        pcAtual = pc
+        tokenAtual = token
+        pinPendente = pin
+        querConectado = true
+        tentativa = 0
+        abrirSocket()
+    }
+
+    /** Desliga de verdade (trocar de PC, esquecer pareamento). */
+    fun desconectar() = desconectar(interno = false)
+
+    private fun desconectar(interno: Boolean) {
+        if (!interno) querConectado = false
+        principal.removeCallbacksAndMessages(TOKEN_RECONEXAO)
+        try {
+            socket?.close(1000, "tchau")
+        } catch (e: Exception) {
+            // Socket já fechado.
+        }
+        socket = null
+        if (!interno) avisarConexao(EstadoConexao.DESCONECTADO)
+    }
+
+    private fun abrirSocket() {
+        val pc = pcAtual ?: return
+        avisarConexao(
+            if (tentativa == 0) EstadoConexao.CONECTANDO
+            else EstadoConexao.RECONECTANDO
+        )
+        val pedido = Request.Builder()
+            .url("ws://${pc.ip}:${pc.porta}/ws")
+            .build()
+        socket = http.newWebSocket(pedido, OuvinteSocket())
+    }
+
+    private fun agendarReconexao() {
+        if (!querConectado || tokenAtual.isBlank()) {
+            avisarConexao(EstadoConexao.DESCONECTADO)
+            return
+        }
+        tentativa++
+        val esperaSegundos = minOf(30, 1 shl minOf(tentativa, 5)) // 2,4,8,16,30,30...
+        avisarConexao(EstadoConexao.RECONECTANDO)
+        principal.postAtTime(
+            { if (querConectado) abrirSocket() },
+            TOKEN_RECONEXAO,
+            android.os.SystemClock.uptimeMillis() + esperaSegundos * 1000L
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // Comandos que a tela pode mandar
+    // ------------------------------------------------------------------
+
+    /** Comando de mídia: play, pausar, proxima, anterior. */
+    fun comandoMidia(comando: String) {
+        enviarComando("midia.comando", JSONObject().put("comando", comando))
+    }
+
+    /** Volume da mídia, de 0 a 100. */
+    fun volumeMidia(volume: Int) {
+        enviarComando(
+            "midia.comando",
+            JSONObject().put("comando", "volume").put("volume", volume.coerceIn(0, 100))
+        )
+    }
+
+    /** Toca num botão do Deck. */
+    fun acionarDeck(atalho: AtalhoDeck) {
+        enviarComando(
+            "deck.acionar",
+            JSONObject().put("id", atalho.id).put("nome", atalho.nome)
+        )
+    }
+
+    private fun enviarComando(tipo: String, dados: JSONObject) {
+        val mensagem = JSONObject()
+            .put("tipo", tipo)
+            .put("dados", dados)
+            .put("id", "c" + proximoId.getAndIncrement())
+        if (socket?.send(mensagem.toString()) != true) {
+            avisarErro("Sem conexão com o PC agora. Tentando voltar…")
+        }
+    }
+
+    private fun enviar(mensagem: JSONObject) {
+        socket?.send(mensagem.toString())
+    }
+
+    // ------------------------------------------------------------------
+    // Recebimento
+    // ------------------------------------------------------------------
+
+    private inner class OuvinteSocket : WebSocketListener() {
+
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            // Apresentação, como manda o protocolo.
+            val ola = JSONObject()
+                .put("tipo", "ola")
+                .put("de", "app")
+                .put("protocolo", 1)
+                .put("app", "0.1.0")
+                .put("aparelho", Build.MODEL ?: "Android")
+            if (tokenAtual.isNotBlank()) ola.put("token", tokenAtual)
+            enviar(ola)
+
+            // Pareando: manda o PIN uma única vez e espera o token.
+            pinPendente?.let { pin ->
+                enviarComando(
+                    "nucleo.parear",
+                    JSONObject()
+                        .put("pin", pin)
+                        .put("aparelho", Build.MODEL ?: "Android")
+                )
+            }
+        }
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            val mensagem = try {
+                JSONObject(text)
+            } catch (e: Exception) {
+                return // Mensagem ilegível é ignorada, nunca quebra a conexão.
+            }
+            principal.post { tratar(mensagem) }
+        }
+
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            principal.post { if (socket === webSocket) agendarReconexao() }
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            principal.post {
+                if (socket !== webSocket) return@post
+                if (pinPendente != null) {
+                    // Falhou pareando: não fica tentando sozinho com PIN velho.
+                    pinPendente = null
+                    querConectado = false
+                    avisarConexao(EstadoConexao.DESCONECTADO)
+                    avisarErro("Não consegui falar com o PC. Confira se o Bastidor está aberto nele e se estão no mesmo Wi-Fi.")
+                } else {
+                    agendarReconexao()
+                }
+            }
+        }
+    }
+
+    private fun tratar(mensagem: JSONObject) {
+        when (mensagem.optString("tipo")) {
+            "ola" -> {
+                val protocoloAgente = mensagem.optInt("protocolo", 1)
+                if (protocoloAgente != 1) {
+                    avisarErro("O agente do PC fala outra versão do protocolo. Atualize o agente ou o app.")
+                    desconectar()
+                    return
+                }
+                nomePcAgente = mensagem.optString("pc", pcAtual?.nome ?: "PC")
+                tentativa = 0
+                avisarConexao(EstadoConexao.CONECTADO)
+            }
+            "ping" -> enviar(JSONObject().put("tipo", "pong"))
+            "midia.estado" -> ouvinte?.midiaMudou(lerMidia(mensagem.optJSONObject("dados")))
+            "deck.estado" -> ouvinte?.deckMudou(lerDeck(mensagem.optJSONObject("dados")))
+            "resposta" -> tratarResposta(mensagem)
+            "nucleo.erro" -> {
+                val erro = mensagem.optString("erro", "")
+                if (erro.contains("token", ignoreCase = true)) {
+                    tokenRecusado()
+                } else if (erro.isNotBlank()) {
+                    avisarErro(erro)
+                }
+            }
+            // Tipo desconhecido: ignora, como manda o protocolo.
+        }
+    }
+
+    private fun tratarResposta(mensagem: JSONObject) {
+        val ok = mensagem.optBoolean("ok", false)
+        // O token do pareamento pode vir na raiz ou dentro de "dados".
+        val token = mensagem.optString("token").ifBlank {
+            mensagem.optJSONObject("dados")?.optString("token") ?: ""
+        }
+        if (pinPendente != null && ok && token.isNotBlank()) {
+            pinPendente = null
+            ouvinte?.pareado(token)
+            return
+        }
+        if (!ok) {
+            val erro = mensagem.optString("erro", "O PC recusou o comando.")
+            when {
+                pinPendente != null -> {
+                    pinPendente = null
+                    querConectado = false
+                    avisarConexao(EstadoConexao.DESCONECTADO)
+                    avisarErro(erro.ifBlank { "PIN recusado. Confira os 6 dígitos no PC." })
+                }
+                erro.contains("token", ignoreCase = true) -> tokenRecusado()
+                else -> avisarErro(erro)
+            }
+        }
+    }
+
+    private fun tokenRecusado() {
+        querConectado = false
+        tokenAtual = ""
+        desconectar(interno = true)
+        avisarConexao(EstadoConexao.DESCONECTADO)
+        ouvinte?.tokenRecusado()
+    }
+
+    private fun lerMidia(dados: JSONObject?): EstadoMidia {
+        if (dados == null) return EstadoMidia()
+        return EstadoMidia(
+            aberto = dados.optBoolean("aberto", false),
+            tocando = dados.optBoolean("tocando", false),
+            musica = dados.optString("musica", ""),
+            artista = dados.optString("artista", ""),
+            capa = dados.optString("capa", ""),
+            posicao = dados.optInt("posicao", 0),
+            duracao = dados.optInt("duracao", 0),
+            volume = dados.optInt("volume", 50).coerceIn(0, 100)
+        )
+    }
+
+    private fun lerDeck(dados: JSONObject?): List<AtalhoDeck> {
+        // Aceita { "itens": [...] } ou { "atalhos": [...] }.
+        val lista: JSONArray = dados?.optJSONArray("itens")
+            ?: dados?.optJSONArray("atalhos")
+            ?: return emptyList()
+        val atalhos = mutableListOf<AtalhoDeck>()
+        for (i in 0 until lista.length()) {
+            val item = lista.optJSONObject(i) ?: continue
+            val nome = item.optString("nome", "")
+            if (nome.isBlank()) continue
+            atalhos += AtalhoDeck(
+                id = item.optString("id", nome),
+                nome = nome,
+                icone = item.optString("icone", ""),
+                grupo = item.optString("grupo", "")
+            )
+        }
+        return atalhos
+    }
+
+    private fun avisarConexao(estado: EstadoConexao) {
+        principal.post {
+            ouvinte?.conexaoMudou(estado, nomePcAgente.ifBlank { pcAtual?.nome ?: "" })
+        }
+    }
+
+    private fun avisarErro(mensagem: String) {
+        principal.post { ouvinte?.erro(mensagem) }
+    }
+
+    private companion object {
+        const val TOKEN_RECONEXAO = "reconexao"
+    }
+}

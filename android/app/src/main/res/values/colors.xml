@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Roxo do Bastidor, combinando com o visual escuro do app -->
+    <color name="roxo_bastidor">#7C4DFF</color>
+    <color name="fundo_escuro">#0D0A14</color>
+</resources>

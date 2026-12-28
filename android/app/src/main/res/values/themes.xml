@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema base escuro; as cores de verdade vêm do Compose (Tema.kt). -->
+    <style name="Theme.Bastidor" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fundo_escuro</item>
+        <item name="android:statusBarColor">@color/fundo_escuro</item>
+        <item name="android:navigationBarColor">@color/fundo_escuro</item>
+    </style>
+</resources>

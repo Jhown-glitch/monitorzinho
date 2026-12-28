@@ -1,0 +1,56 @@
+namespace Bastidor.Agente.Nucleo;
+
+/// <summary>
+/// Constantes e caminhos do agente. Tudo que é dado do usuário (tokens,
+/// grade do deck) mora em %AppData%\Bastidor, fora do repositório.
+/// </summary>
+internal static class Configuracao
+{
+    /// <summary>Porta do servidor local (8765 é do monitorzinho antigo).</summary>
+    public const int Porta = 8766;
+
+    /// <summary>Versão do protocolo falado com o app (ver protocolo/PROTOCOLO.md).</summary>
+    public const int VersaoProtocolo = 1;
+
+    /// <summary>Versão do agente, mostrada na apresentação ("ola").</summary>
+    public const string VersaoAgente = "0.1.0";
+
+    /// <summary>Nome amigável deste PC, anunciado na descoberta e no "ola".</summary>
+    public static string NomeDoPc => Environment.MachineName;
+
+    /// <summary>Pasta de dados locais: %AppData%\Bastidor (criada se não existir).</summary>
+    public static string PastaDeDados
+    {
+        get
+        {
+            var pasta = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "Bastidor");
+            Directory.CreateDirectory(pasta);
+            return pasta;
+        }
+    }
+
+    /// <summary>Arquivo com os aparelhos pareados e seus tokens (nunca vai pro GitHub).</summary>
+    public static string ArquivoDeAparelhos => Path.Combine(PastaDeDados, "aparelhos.json");
+
+    /// <summary>Arquivo com a grade de atalhos do deck, editável pelo usuário.</summary>
+    public static string ArquivoDoDeck => Path.Combine(PastaDeDados, "deck.json");
+
+    /// <summary>Log simples do agente, para diagnosticar sem janela aberta.</summary>
+    public static string ArquivoDeLog => Path.Combine(PastaDeDados, "agente.log");
+
+    /// <summary>Escreve uma linha no log local; falhar no log nunca derruba o agente.</summary>
+    public static void RegistrarLog(string mensagem)
+    {
+        try
+        {
+            File.AppendAllText(ArquivoDeLog,
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {mensagem}{Environment.NewLine}");
+        }
+        catch
+        {
+            // Log é ajuda, não obrigação.
+        }
+    }
+}
