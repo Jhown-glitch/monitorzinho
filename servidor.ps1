@@ -1086,9 +1086,19 @@ function Apertar-Tecla([int]$Codigo) {
     Start-Sleep -Milliseconds 180
     [MonitorzinhoTeclas]::keybd_event([byte]$Codigo, $scan, 2, [UIntPtr]::Zero)
 }
-function Executar-Ets([string]$Acao) {
+function Executar-Ets([string]$Acao, $EnviadoEm = 0) {
     $tabela = Tabela-Ets
     if (-not $tabela.Contains($Acao)) { return @{ ok = $false; mensagem = 'acao desconhecida' } }
+    # Comando velho (ficou na fila da rede/servidor) morre: nunca executa depois.
+    try {
+        $envMs = [int64]$EnviadoEm
+        if ($envMs -gt 0) {
+            $agoraMs = [int64]([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
+            if (($agoraMs - $envMs) -gt 1500 -or ($envMs - $agoraMs) -gt 60000) {
+                return @{ ok = $false; mensagem = 'comando expirado, descartado'; foco = [bool](Ets-EmFoco) }
+            }
+        }
+    } catch {}
     if (-not (Ets-EmFoco)) {
         return @{ ok = $false; mensagem = 'ETS2 nao esta em foco no PC'; foco = $false }
     }
@@ -1108,7 +1118,8 @@ function Ler-TelemetriaEts {
     if ($script:EtsTeleCache -and ($agora - $script:EtsTeleQuando).TotalMilliseconds -lt 250) {
         return $script:EtsTeleCache
     }
-    $resultado = @{ ativo = $false; foco = [bool](Ets-EmFoco) }
+    $jogo = $null; try { $jogo = Get-Process -Name 'eurotrucks2' -ErrorAction SilentlyContinue } catch {}
+    $resultado = @{ ativo = $false; foco = [bool](Ets-EmFoco); jogoRodando = [bool]($null -ne $jogo) }
     try {
         Add-Type -AssemblyName System.IO.MemoryMappedFiles -ErrorAction SilentlyContinue
         $mmf = [System.IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting('Local\SCSTelemetry')
@@ -1120,8 +1131,12 @@ function Ler-TelemetriaEts {
             } finally { $view.Dispose() }
         } finally { $mmf.Dispose() }
         $rev = [BitConverter]::ToUInt32($b, 40)
-        if ($b[0] -eq 0 -or $rev -ne 12) {
-            $resultado['motivo'] = 'plugin inativo ou revisao incompativel'
+        if ($b[0] -eq 0) {
+            $resultado['motivo'] = 'plugin carregado, mas SDK inativo'
+            $resultado['detalhe'] = 'aceite o aviso de recursos avancados do SDK ao abrir o jogo'
+        } elseif ($rev -ne 12) {
+            $resultado['motivo'] = 'revisao do plugin incompativel'
+            $resultado['detalhe'] = ('revisao lida ' + $rev + ', esperada 12')
         } else {
             $f = { param($o) [BitConverter]::ToSingle($b, $o) }
             $txt = { param($o)
@@ -1150,7 +1165,14 @@ function Ler-TelemetriaEts {
             }
         }
     } catch {
-        $resultado['motivo'] = 'sem telemetria'
+        $tipo = $_.Exception.GetType().Name
+        if ($tipo -match 'FileNotFound|DirectoryNotFound') {
+            $resultado['motivo'] = if ($resultado.jogoRodando) { 'jogo aberto, plugin nao publicou telemetria' } else { 'jogo fechado' }
+            $resultado['detalhe'] = 'memoria Local\\SCSTelemetry nao existe: plugin nao carregou ou SDK nao aceito'
+        } else {
+            $resultado['motivo'] = 'erro lendo telemetria'
+            $resultado['detalhe'] = ($tipo + ': ' + $_.Exception.Message)
+        }
     }
     $script:EtsTeleCache = $resultado
     $script:EtsTeleQuando = $agora
@@ -1539,9 +1561,9 @@ function Atender-Pedido($Stream, $Pedido) {
         return
     }
     if ($Pedido.Metodo -eq 'POST' -and $caminho -eq '/api/ets') {
-        $acao = ''
-        try { $acao = ([string](($Pedido.Corpo | ConvertFrom-Json).acao)).Trim().ToLower() } catch {}
-        $resultado = Executar-Ets $acao
+        $acao = ''; $enviadoEm = 0
+        try { $corpoEts = $Pedido.Corpo | ConvertFrom-Json; $acao = ([string]$corpoEts.acao).Trim().ToLower(); $enviadoEm = $corpoEts.enviadoEm } catch {}
+        $resultado = Executar-Ets $acao $enviadoEm
         Enviar-Json $stream $(if ($resultado.ok) { 200 } else { 409 }) $resultado
         return
     }
