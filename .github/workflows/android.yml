@@ -22,8 +22,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Instalar o SDK do Android
-        uses: android-actions/setup-android@v3
       - name: Instalar o Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
