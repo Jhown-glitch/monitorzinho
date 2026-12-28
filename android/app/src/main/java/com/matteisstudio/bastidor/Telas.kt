@@ -271,7 +271,9 @@ fun TelaPrincipal(
     aoAudioStreamer: (String, Int?, Boolean?) -> Unit,
     aoTransmissaoStreamer: (String) -> Unit,
     aoTrocarPc: () -> Unit,
-    aoEsquecerPareamento: () -> Unit
+    aoEsquecerPareamento: () -> Unit,
+    aoVerificarAtualizacoes: () -> Unit,
+    verificandoAtualizacao: Boolean
 ) {
     var aba by remember { mutableIntStateOf(0) }
 
@@ -345,6 +347,19 @@ fun TelaPrincipal(
                     aoTransmissao = aoTransmissaoStreamer
                 )
             }
+        }
+
+        TextButton(
+            onClick = aoVerificarAtualizacoes,
+            enabled = !verificandoAtualizacao,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        ) {
+            Text(
+                if (verificandoAtualizacao) "Verificando atualizações…"
+                else "Verificar atualizações"
+            )
         }
 
         OutlinedButton(

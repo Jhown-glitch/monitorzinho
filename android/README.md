@@ -73,3 +73,25 @@ documento do protocolo deve ser atualizado no mesmo commit do agente:
 
 O APK de depuração instala direto no aparelho (o Android avisa que é de
 fonte desconhecida). Assinatura própria e release entram no acabamento.
+
+## Atualização automática
+
+O aplicativo confere a release mais nova do repositório oficial
+(`Jhown-glitch/monitorzinho`) ao abrir e a cada 6 horas, e também pelo
+botão **"Verificar atualizações"** na tela principal. Havendo versão
+nova, aparece uma faixa discreta **"Atualização disponível: X.Y.Z"** com
+**Atualizar** e **Depois**, sem bloquear o uso — nada é baixado antes do
+toque. Ao tocar, baixa o `bastidor.apk` para o cache, confere o SHA-256
+contra o `SHA256SUMS.txt` da mesma release (não conferiu, descarta) e
+abre o instalador do sistema via `FileProvider`; a instalação sempre
+pede a confirmação na tela do Android. Na primeira vez, o Android pode
+pedir autorização para o Bastidor instalar aplicativos: o app abre a
+tela de autorização e orienta; depois de autorizar, tocar em Atualizar
+de novo conclui.
+
+Atenção à assinatura: sem a chave própria nos secrets do GitHub
+(`BASTIDOR_KEYSTORE_*`), cada APK sai com a chave de depuração do runner
+e o Android recusa instalar por cima do anterior — aí é desinstalar,
+instalar o novo e parear de novo. Com a chave própria, a atualização
+instala por cima e o pareamento fica. A 0.2.0 é a estreia do sistema e
+ainda é baixada na mão uma última vez.

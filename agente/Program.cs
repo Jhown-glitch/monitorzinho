@@ -22,7 +22,14 @@ internal static class Program
         // Uma instância só: se já houver um Bastidor rodando, o segundo sai
         // em silêncio em vez de brigar pela porta 8766.
         using var mutex = new Mutex(true, "Bastidor.Agente.InstanciaUnica", out var souOPrimeiro);
-        if (!souOPrimeiro) return 0;
+        if (!souOPrimeiro)
+        {
+            // Exceção: a instância nova lançada pela atualização automática
+            // espera a antiga encerrar e liberar o mutex, em vez de sair.
+            var aposAtualizacao = args.Contains(Atualizacao.ArgumentoAposAtualizacao);
+            if (!aposAtualizacao || !mutex.WaitOne(TimeSpan.FromSeconds(30)))
+                return 0;
+        }
 
         ApplicationConfiguration.Initialize();
         Application.Run(new BandejaApp());

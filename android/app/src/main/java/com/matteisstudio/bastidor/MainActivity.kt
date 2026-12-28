@@ -1,6 +1,8 @@
 package com.matteisstudio.bastidor
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -51,6 +53,20 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
     private var streamer by mutableStateOf(EstadoStreamer())
     private var mensagemErro by mutableStateOf<String?>(null)
 
+    // Atualização automática: aviso discreto, sem bloquear o uso.
+    private var atualizacaoDisponivel by
+        mutableStateOf<Atualizacao.Disponivel?>(null)
+    private var avisoDeAtualizacaoDispensado by mutableStateOf(false)
+    private var baixandoAtualizacao by mutableStateOf(false)
+    private var verificandoAtualizacao by mutableStateOf(false)
+    private val relogioDeAtualizacao = Handler(Looper.getMainLooper())
+    private val conferirDeNovo = object : Runnable {
+        override fun run() {
+            conferirAtualizacao(manual = false)
+            relogioDeAtualizacao.postDelayed(this, Atualizacao.INTERVALO_MS)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -59,6 +75,7 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
 
         prefs = Preferencias(this)
         cliente.ouvinte = this
+        cliente.versaoApp = Atualizacao.versaoAtual(this)
         descoberta = DescobertaPc(this).apply {
             aoAtualizar = { lista -> pcsEncontrados = lista }
         }
@@ -95,6 +112,42 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
                                 )
                                 TextButton(onClick = { mensagemErro = null }) {
                                     Text("Entendi")
+                                }
+                            }
+                        }
+
+                        // Aviso discreto de atualização: fica até ele
+                        // atualizar ou dispensar, sem bloquear o uso.
+                        val disponivel = atualizacaoDisponivel
+                        if (disponivel != null && !avisoDeAtualizacaoDispensado) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (baixandoAtualizacao)
+                                        "Baixando a versão ${disponivel.versao}…"
+                                    else
+                                        "Atualização disponível: ${disponivel.versao}",
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { baixarAtualizacao(disponivel) },
+                                    enabled = !baixandoAtualizacao
+                                ) {
+                                    Text("Atualizar")
+                                }
+                                TextButton(
+                                    onClick = {
+                                        avisoDeAtualizacaoDispensado = true
+                                    },
+                                    enabled = !baixandoAtualizacao
+                                ) {
+                                    Text("Depois")
                                 }
                             }
                         }
@@ -142,7 +195,11 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
                                 },
                                 aoTransmissaoStreamer = { cliente.transmissaoStreamer(it) },
                                 aoTrocarPc = { voltarParaProcurar() },
-                                aoEsquecerPareamento = { esquecerPareamento() }
+                                aoEsquecerPareamento = { esquecerPareamento() },
+                                aoVerificarAtualizacoes = {
+                                    conferirAtualizacao(manual = true)
+                                },
+                                verificandoAtualizacao = verificandoAtualizacao
                             )
                         }
                     }
@@ -154,10 +211,14 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
     override fun onStart() {
         super.onStart()
         if (tela == Tela.PROCURAR) descoberta.comecar()
+        // Confere atualização ao abrir e agenda as próximas a cada 6h.
+        relogioDeAtualizacao.removeCallbacks(conferirDeNovo)
+        relogioDeAtualizacao.post(conferirDeNovo)
     }
 
     override fun onStop() {
         descoberta.parar()
+        relogioDeAtualizacao.removeCallbacks(conferirDeNovo)
         super.onStop()
     }
 
@@ -165,6 +226,76 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
         cliente.desconectar()
         descoberta.parar()
         super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------
+    // Atualização automática (avisa e espera o toque; ver Atualizacao)
+    // ------------------------------------------------------------------
+
+    /**
+     * Uma conferência fora da thread principal. Automática que falha
+     * fica em silêncio; a manual responde, porque ele pediu.
+     */
+    private fun conferirAtualizacao(manual: Boolean) {
+        if (verificandoAtualizacao || baixandoAtualizacao) return
+        verificandoAtualizacao = true
+        Thread {
+            try {
+                val disponivel = Atualizacao.verificar(this)
+                runOnUiThread {
+                    verificandoAtualizacao = false
+                    if (disponivel != null) {
+                        if (atualizacaoDisponivel?.versao != disponivel.versao) {
+                            avisoDeAtualizacaoDispensado = false
+                        }
+                        atualizacaoDisponivel = disponivel
+                    } else if (manual) {
+                        mensagemErro =
+                            "Você já está na versão mais recente " +
+                                "(${Atualizacao.versaoAtual(this)})."
+                    }
+                }
+            } catch (e: IllegalStateException) {
+                runOnUiThread {
+                    verificandoAtualizacao = false
+                    if (manual) mensagemErro = e.message
+                }
+            }
+        }.start()
+    }
+
+    /** O toque dele: baixa, confere a soma e abre o instalador. */
+    private fun baixarAtualizacao(disponivel: Atualizacao.Disponivel) {
+        if (baixandoAtualizacao) return
+        baixandoAtualizacao = true
+        mensagemErro = null
+        Thread {
+            try {
+                val apk = Atualizacao.baixar(this, disponivel)
+                runOnUiThread {
+                    baixandoAtualizacao = false
+                    val abriu = try {
+                        Atualizacao.abrirInstalador(this, apk)
+                    } catch (e: Exception) {
+                        mensagemErro =
+                            "Não consegui abrir o instalador do Android. " +
+                                "Tenta de novo pelo botão Atualizar."
+                        true
+                    }
+                    if (!abriu) {
+                        mensagemErro =
+                            "O Android precisa da sua autorização para o " +
+                                "Bastidor instalar atualizações: autoriza " +
+                                "na tela que abriu e toca em Atualizar de novo."
+                    }
+                }
+            } catch (e: IllegalStateException) {
+                runOnUiThread {
+                    baixandoAtualizacao = false
+                    mensagemErro = e.message
+                }
+            }
+        }.start()
     }
 
     // ------------------------------------------------------------------

@@ -13,8 +13,22 @@ internal static class Configuracao
     /// <summary>Versão do protocolo falado com o app (ver protocolo/PROTOCOLO.md).</summary>
     public const int VersaoProtocolo = 1;
 
-    /// <summary>Versão do agente, mostrada na apresentação ("ola").</summary>
-    public const string VersaoAgente = "0.1.0";
+    /// <summary>
+    /// Versão do agente, mostrada na apresentação ("ola") e comparada
+    /// com a release mais nova na atualização automática. Vem da versão
+    /// embutida no executável: o workflow de release injeta a da tag
+    /// (vX.Y.Z) e a compilação comum usa a do .csproj (0.2.0).
+    /// </summary>
+    public static string VersaoAgente
+    {
+        get
+        {
+            var versao = typeof(Configuracao).Assembly.GetName().Version;
+            return versao is null
+                ? "0.0.0"
+                : $"{versao.Major}.{versao.Minor}.{versao.Build}";
+        }
+    }
 
     /// <summary>Nome amigável deste PC, anunciado na descoberta e no "ola".</summary>
     public static string NomeDoPc => Environment.MachineName;

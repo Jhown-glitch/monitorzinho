@@ -44,6 +44,9 @@ class ClienteBastidor {
 
     var ouvinte: Ouvinte? = null
 
+    /** Versão instalada, para o "ola"; a tela preenche ao abrir. */
+    var versaoApp: String = "0.2.0"
+
     private val principal = Handler(Looper.getMainLooper())
     private val http = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -209,7 +212,7 @@ class ClienteBastidor {
                 .put("tipo", "ola")
                 .put("de", "app")
                 .put("protocolo", 1)
-                .put("app", "0.1.0")
+                .put("app", versaoApp)
                 .put("aparelho", Build.MODEL ?: "Android")
             if (tokenAtual.isNotBlank()) ola.put("token", tokenAtual)
             enviar(ola)

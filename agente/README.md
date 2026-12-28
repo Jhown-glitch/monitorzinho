@@ -59,3 +59,22 @@ dotnet publish agente/Bastidor.Agente.csproj -c Release -r win-x64 --self-contai
   tentar depois. Nas próximas aberturas já nasce liberado.
 - A descoberta (mDNS) e a janela do PIN anunciam só endereços da rede de
   casa (faixas privadas, cabo/Wi-Fi) — IP de VPN fica de fora.
+
+## Atualização automática
+
+O agente confere a release mais nova do repositório oficial
+(`Jhown-glitch/monitorzinho`) ao abrir e a cada 6 horas, e também pelo
+menu da bandeja → **"Verificar atualizações"**. Havendo versão nova,
+aparece o item **"Atualização disponível: X.Y.Z"** e um balão — nada é
+baixado antes do clique. Ao clicar e confirmar, ele baixa o
+`Bastidor.exe` da release para uma pasta temporária, confere o SHA-256
+contra o `SHA256SUMS.txt` da mesma release (não conferiu, descarta),
+renomeia o executável atual para `Bastidor.exe.anterior`, coloca o novo
+no lugar e relança; a reserva `.anterior` é apagada na subida seguinte,
+depois que a versão nova provou que abre. Falha em qualquer passo deixa
+a versão atual intacta e explica em português, com detalhe no log.
+
+A versão que o agente anuncia e compara vem embutida no executável: o
+workflow de release injeta a da tag; compilação comum usa a do
+`.csproj`. A 0.2.0 é a estreia do sistema e ainda é baixada na mão uma
+última vez — daí em diante, atualização é um clique na bandeja.

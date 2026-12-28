@@ -30,3 +30,37 @@ aqui no mesmo commit em que passa a valer.
   de URL e a regra de firewall (TCP 8766, Particular); a instância normal
   passa a escutar na rede sem reiniciar. mDNS e janela do PIN anunciam só
   endereços privados de cabo/Wi-Fi (IP de VPN fora).
+- **2026-12-28 — Atualização automática:** versões numeradas publicadas
+  como GitHub Release a partir de tag `vX.Y.Z` (workflow
+  `.github/workflows/release.yml`, com `Bastidor.exe`, `bastidor.apk` e
+  `SHA256SUMS.txt`); compilação comum não vira atualização. Agente e
+  aplicativo conferem a release mais nova do repositório oficial
+  (`Jhown-glitch/monitorzinho`) ao abrir e a cada 6 horas, mais
+  verificação manual, e **avisam esperando o clique/toque** — nada
+  atualiza escondido nem reinicia no meio da live. Só aceitam arquivo
+  do repositório oficial e conferem o SHA-256 antes de trocar/instalar.
+  Estreia na **0.2.0**, que ainda é baixada na mão uma última vez.
+  Assinatura do APK: com os secrets `BASTIDOR_KEYSTORE_*` preenchidos, a
+  release sai sempre com a mesma chave e instala por cima; sem eles, sai
+  com a chave de depuração do runner (muda a cada compilação) e o
+  Android pode exigir desinstalar antes de atualizar.
+
+## Como publicar uma versão nova
+
+1. Confere que a `main` está no estado que você quer publicar e que as
+   compilações comuns (agente e Android) estão verdes.
+2. Cria a tag da versão: no **GitHub Desktop**, menu **Repository →
+   Create Tag…**, nome no formato `vX.Y.Z` (ex.: `v0.3.0`), e depois
+   **Push origin** para enviar a tag. (Não cria a release na mão pela
+   página do GitHub antes: o workflow cria a release já com os arquivos,
+   e uma release manual com a mesma tag faz o passo de publicação
+   falhar — se acontecer, apaga a release manual mantendo a tag e roda
+   o workflow de novo pela aba Actions.)
+3. O workflow **Release do Bastidor** compila os dois lados com a versão
+   da tag embutida (agente: versão do executável; Android:
+   `versionName` X.Y.Z e `versionCode` derivado, ex.: 0.3.0 → 300) e
+   publica a release com `Bastidor.exe`, `bastidor.apk` e
+   `SHA256SUMS.txt`.
+4. Quem já tem o Bastidor recebe o aviso na próxima conferência (ao
+   abrir, em até 6 horas, ou no botão manual) e atualiza com um
+   clique/toque. Tag fora do formato `vX.Y.Z` não publica nada.

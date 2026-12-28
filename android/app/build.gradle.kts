@@ -16,14 +16,36 @@ android {
         // Decisão provisória do Davi; pode subir antes do lançamento.
         minSdk = 21
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // Versão: a compilação comum usa estes valores; o workflow de
+        // release injeta os da tag (vX.Y.Z) por -PbastidorVersionName /
+        // -PbastidorVersionCode. É o versionName que o app compara com
+        // a release mais nova na atualização automática.
+        versionCode = (findProperty("bastidorVersionCode") as String?)?.toIntOrNull() ?: 200
+        versionName = (findProperty("bastidorVersionName") as String?) ?: "0.2.0"
+    }
+
+    // Assinatura própria, quando o workflow de release fornece a chave
+    // por variáveis de ambiente (secrets do GitHub). Sem elas, o APK de
+    // depuração usa a chave do runner — que muda a cada compilação e
+    // impede instalar atualização por cima da versão instalada.
+    val arquivoDaChave = System.getenv("BASTIDOR_KEYSTORE_FILE")
+    signingConfigs {
+        if (!arquivoDaChave.isNullOrBlank()) {
+            create("bastidor") {
+                storeFile = file(arquivoDaChave)
+                storePassword = System.getenv("BASTIDOR_KEYSTORE_SENHA")
+                keyAlias = System.getenv("BASTIDOR_KEY_ALIAS")
+                keyPassword = System.getenv("BASTIDOR_KEY_SENHA")
+            }
+        }
     }
 
     buildTypes {
         release {
             // Sem ofuscação por enquanto: facilita depurar o MVP.
-            // Assinatura de release entra quando houver chave própria.
+            if (!arquivoDaChave.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("bastidor")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

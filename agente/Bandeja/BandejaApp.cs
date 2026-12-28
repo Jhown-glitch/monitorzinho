@@ -25,6 +25,15 @@ internal sealed class BandejaApp : ApplicationContext
     private ToolStripMenuItem? _itemLiberarRede;
     private bool _liberacaoEmAndamento;
 
+    // Atualização automática: item que só aparece quando há versão nova,
+    // relógio de conferência e o contexto para voltar à thread da tela.
+    private ToolStripMenuItem? _itemAtualizacao;
+    private ToolStripMenuItem? _itemVerificarAtualizacoes;
+    private Atualizacao.Disponivel? _atualizacaoDisponivel;
+    private bool _atualizando;
+    private SynchronizationContext? _threadDaTela;
+    private System.Windows.Forms.Timer? _relogioDeAtualizacao;
+
     public BandejaApp()
     {
         _servidor = new ServidorWebSocket(_pareamento, _midia, _deck, _obs);
@@ -37,6 +46,11 @@ internal sealed class BandejaApp : ApplicationContext
             ContextMenuStrip = MontarMenu(),
         };
         _icone.DoubleClick += (_, _) => MostrarPin();
+
+        // Depois que o menu (um controle) existe, o contexto da thread
+        // da tela está instalado; guarda para os avisos de atualização
+        // voltarem sempre para ela.
+        _threadDaTela = SynchronizationContext.Current;
 
         try
         {
@@ -58,6 +72,11 @@ internal sealed class BandejaApp : ApplicationContext
                 // liberar agora, sem passo manual (ver LiberacaoDeRede).
                 OferecerLiberacao();
             }
+
+            // Subiu e está no ar: a reserva da atualização anterior já
+            // pode ir embora, e a conferência de versão nova começa.
+            Atualizacao.LimparReservaAnterior();
+            AgendarConferenciasDeAtualizacao();
         }
         catch (Exception ex)
         {
@@ -125,6 +144,29 @@ internal sealed class BandejaApp : ApplicationContext
         var senhaObs = new ToolStripMenuItem("Senha do OBS…");
         senhaObs.Click += (_, _) => MostrarSenhaObs();
         menu.Items.Add(senhaObs);
+
+        menu.Items.Add(new ToolStripSeparator());
+
+        // Só aparece quando há versão nova esperando o clique dele.
+        _itemAtualizacao = new ToolStripMenuItem("Atualização disponível")
+        {
+            Visible = false,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+        };
+        _itemAtualizacao.Click += (_, _) => ConfirmarAtualizacao();
+        menu.Items.Add(_itemAtualizacao);
+
+        _itemVerificarAtualizacoes =
+            new ToolStripMenuItem("Verificar atualizações");
+        _itemVerificarAtualizacoes.Click += (_, _) =>
+            _ = ConferirAtualizacaoAsync(manual: true);
+        menu.Items.Add(_itemVerificarAtualizacoes);
+
+        var versao = new ToolStripMenuItem(
+            $"Versão {Configuracao.VersaoAgente}") { Enabled = false };
+        menu.Items.Add(versao);
+
+        menu.Items.Add(new ToolStripSeparator());
 
         var pasta = new ToolStripMenuItem("Abrir pasta de configurações");
         pasta.Click += (_, _) => Process.Start(new ProcessStartInfo
@@ -528,8 +570,161 @@ internal sealed class BandejaApp : ApplicationContext
         return (Icon)emprestado.Clone();
     }
 
+    // ------------------------------------------------------------------
+    // Atualização automática (avisa e espera o clique; ver Atualizacao)
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Confere ao abrir (com uma folga para não disputar com a subida) e
+    /// depois a cada 6 horas. A verificação manual mora no menu.
+    /// </summary>
+    private void AgendarConferenciasDeAtualizacao()
+    {
+        var primeira = new System.Windows.Forms.Timer { Interval = 15_000 };
+        primeira.Tick += (_, _) =>
+        {
+            primeira.Stop();
+            primeira.Dispose();
+            _ = ConferirAtualizacaoAsync(manual: false);
+        };
+        primeira.Start();
+
+        _relogioDeAtualizacao = new System.Windows.Forms.Timer
+        {
+            Interval = (int)Atualizacao.IntervaloDeConferencia.TotalMilliseconds,
+        };
+        _relogioDeAtualizacao.Tick += (_, _) =>
+            _ = ConferirAtualizacaoAsync(manual: false);
+        _relogioDeAtualizacao.Start();
+    }
+
+    /// <summary>
+    /// Uma conferência: se houver versão nova, item no menu + balão uma
+    /// vez por versão. Conferência automática que falha fica só no log;
+    /// a manual responde na tela, porque ele pediu.
+    /// </summary>
+    private async Task ConferirAtualizacaoAsync(bool manual)
+    {
+        if (_atualizando) return;
+        if (manual && _itemVerificarAtualizacoes is not null)
+        {
+            _itemVerificarAtualizacoes.Enabled = false;
+            _itemVerificarAtualizacoes.Text = "Verificando atualizações…";
+        }
+
+        try
+        {
+            var disponivel = await Atualizacao.VerificarAsync();
+            NaTela(() =>
+            {
+                if (disponivel is null)
+                {
+                    if (manual)
+                        _icone.ShowBalloonTip(4000, "Bastidor",
+                            $"Você já está na versão mais recente " +
+                            $"({Configuracao.VersaoAgente}).",
+                            ToolTipIcon.Info);
+                    return;
+                }
+
+                var jaSabia = _atualizacaoDisponivel?.Versao == disponivel.Versao;
+                _atualizacaoDisponivel = disponivel;
+                if (_itemAtualizacao is not null)
+                {
+                    _itemAtualizacao.Text =
+                        $"Atualização disponível: {disponivel.Versao}";
+                    _itemAtualizacao.Visible = true;
+                }
+                if (!jaSabia)
+                    _icone.ShowBalloonTip(8000, "Bastidor",
+                        $"Saiu a versão {disponivel.Versao} do Bastidor. " +
+                        "Para atualizar: botão direito no ícone → " +
+                        $"\"Atualização disponível: {disponivel.Versao}\".",
+                        ToolTipIcon.Info);
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            if (manual)
+                NaTela(() => MessageBox.Show(ex.Message, "Bastidor",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning));
+            // Automática: o log já registrou; nada de balão de erro sozinho.
+        }
+        finally
+        {
+            NaTela(() =>
+            {
+                if (_itemVerificarAtualizacoes is not null)
+                {
+                    _itemVerificarAtualizacoes.Enabled = true;
+                    _itemVerificarAtualizacoes.Text = "Verificar atualizações";
+                }
+            });
+        }
+    }
+
+    /// <summary>O clique dele: confirma, baixa, confere a soma e troca.</summary>
+    private void ConfirmarAtualizacao()
+    {
+        var disponivel = _atualizacaoDisponivel;
+        if (disponivel is null || _atualizando) return;
+
+        var confirma = MessageBox.Show(
+            $"Atualizar o Bastidor da versão {Configuracao.VersaoAgente} " +
+            $"para a {disponivel.Versao}?\n\n" +
+            "Ele baixa a versão nova do GitHub, confere a soma de " +
+            "verificação, troca o programa e reinicia sozinho. " +
+            "O celular desconecta por alguns segundos.",
+            "Bastidor", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (confirma != DialogResult.Yes) return;
+
+        _atualizando = true;
+        if (_itemAtualizacao is not null)
+        {
+            _itemAtualizacao.Text = $"Baixando a versão {disponivel.Versao}…";
+            _itemAtualizacao.Enabled = false;
+        }
+        _icone.ShowBalloonTip(5000, "Bastidor",
+            $"Baixando a versão {disponivel.Versao}…", ToolTipIcon.Info);
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Atualizacao.BaixarEAplicarAsync(disponivel);
+                // A versão nova já foi lançada e espera o mutex: sair.
+                NaTela(Sair);
+            }
+            catch (InvalidOperationException ex)
+            {
+                NaTela(() =>
+                {
+                    _atualizando = false;
+                    if (_itemAtualizacao is not null)
+                    {
+                        _itemAtualizacao.Text =
+                            $"Atualização disponível: {disponivel.Versao}";
+                        _itemAtualizacao.Enabled = true;
+                    }
+                    MessageBox.Show(ex.Message, "Bastidor",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                });
+            }
+        });
+    }
+
+    /// <summary>Roda a ação na thread da tela, venha ela de onde vier.</summary>
+    private void NaTela(Action acao)
+    {
+        _threadDaTela ??= SynchronizationContext.Current;
+        if (_threadDaTela is null) acao();
+        else _threadDaTela.Post(_ => acao(), null);
+    }
+
     private void Sair()
     {
+        _relogioDeAtualizacao?.Stop();
+        _relogioDeAtualizacao?.Dispose();
         _janelaPin?.Close();
         _janelaSenhaObs?.Close();
         _icone.Visible = false;

@@ -1,0 +1,184 @@
+name: Release do Bastidor
+
+# Publica uma versão numerada do Bastidor quando o Davi cria uma tag
+# vX.Y.Z (ex.: v0.2.0): compila o agente e o aplicativo com a versão da
+# tag embutida e publica uma GitHub Release com Bastidor.exe,
+# bastidor.apk e SHA256SUMS.txt. É dessa release que a atualização
+# automática dos dois lados bebe (ver docs/DECISOES.md).
+#
+# Como publicar: criar a tag no GitHub Desktop (Repository > Create Tag,
+# nome vX.Y.Z) e dar push dela, ou criar a release pela página do GitHub
+# escolhendo "Create new tag". Compilação comum (push) NÃO vira release.
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+# A publicação da release precisa escrever no repositório; o resto é leitura.
+permissions:
+  contents: write
+
+jobs:
+  # Extrai e valida a versão da tag uma vez só, para os outros jobs.
+  versao:
+    name: Ler a versão da tag
+    runs-on: ubuntu-latest
+    outputs:
+      versao: ${{ steps.ler.outputs.versao }}
+      codigo: ${{ steps.ler.outputs.codigo }}
+    steps:
+      - name: Validar o formato vX.Y.Z
+        id: ler
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if ! echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Tag '$TAG' fora do formato vX.Y.Z (ex.: v0.2.0). Nada publicado."
+            exit 1
+          fi
+          VERSAO="${TAG#v}"
+          IFS='.' read -r MAIOR MENOR CORRECAO <<< "$VERSAO"
+          # versionCode do Android: 0.2.0 -> 200, 1.10.3 -> 11003.
+          CODIGO=$((MAIOR * 10000 + MENOR * 100 + CORRECAO))
+          echo "versao=$VERSAO" >> "$GITHUB_OUTPUT"
+          echo "codigo=$CODIGO" >> "$GITHUB_OUTPUT"
+          echo "Publicando o Bastidor $VERSAO (versionCode $CODIGO)."
+
+  agente:
+    name: Compilar o agente (Windows)
+    needs: versao
+    runs-on: windows-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar o .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      # A versão da tag entra no executável: é ela que o agente compara
+      # com a release mais nova para saber se há atualização.
+      - name: Publicar executável único com a versão da tag
+        shell: pwsh
+        run: >
+          dotnet publish agente/Bastidor.Agente.csproj
+          -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true
+          -p:Version=${{ needs.versao.outputs.versao }}
+          -p:AssemblyVersion=${{ needs.versao.outputs.versao }}
+          -p:FileVersion=${{ needs.versao.outputs.versao }}
+          -p:IncludeSourceRevisionInInformationalVersion=false
+          -o publicacao
+
+      - name: Guardar o executável para a release
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-agente
+          path: publicacao/Bastidor.exe
+          if-no-files-found: error
+
+  android:
+    name: Compilar o aplicativo (Android)
+    needs: versao
+    runs-on: ubuntu-latest
+    # Chave de assinatura própria (opcional, mas recomendada): sem ela o
+    # APK sai com a chave de depuração do runner, que muda a cada
+    # compilação — e o Android recusa instalar atualização assinada com
+    # chave diferente da instalada. Com os secrets abaixo preenchidos
+    # (Settings > Secrets and variables > Actions), o APK de release sai
+    # sempre com a mesma chave e a atualização instala por cima.
+    env:
+      CHAVE_BASE64: ${{ secrets.BASTIDOR_KEYSTORE_BASE64 }}
+      CHAVE_SENHA: ${{ secrets.BASTIDOR_KEYSTORE_SENHA }}
+      CHAVE_ALIAS: ${{ secrets.BASTIDOR_KEY_ALIAS }}
+      CHAVE_ALIAS_SENHA: ${{ secrets.BASTIDOR_KEY_SENHA }}
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar o JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # O SDK já vem no runner (mesma lição do workflow android.yml).
+      # Gradle 8.13: exigido pelo AGP 8.13.
+      - name: Instalar o Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Compilar o APK com a versão da tag
+        shell: bash
+        working-directory: android
+        run: |
+          VERSAO="${{ needs.versao.outputs.versao }}"
+          CODIGO="${{ needs.versao.outputs.codigo }}"
+          if [ -n "$CHAVE_BASE64" ]; then
+            echo "Assinando com a chave própria (secrets configurados)."
+            echo "$CHAVE_BASE64" | base64 -d > "$RUNNER_TEMP/bastidor.keystore"
+            export BASTIDOR_KEYSTORE_FILE="$RUNNER_TEMP/bastidor.keystore"
+            export BASTIDOR_KEYSTORE_SENHA="$CHAVE_SENHA"
+            export BASTIDOR_KEY_ALIAS="$CHAVE_ALIAS"
+            export BASTIDOR_KEY_SENHA="$CHAVE_ALIAS_SENHA"
+            gradle :app:assembleRelease --stacktrace \
+              -PbastidorVersionName="$VERSAO" \
+              -PbastidorVersionCode="$CODIGO"
+            cp app/build/outputs/apk/release/app-release.apk bastidor.apk
+          else
+            echo "Sem chave própria nos secrets: APK de depuração."
+            echo "A atualização pode exigir desinstalar antes (assinatura muda)."
+            gradle :app:assembleDebug --stacktrace \
+              -PbastidorVersionName="$VERSAO" \
+              -PbastidorVersionCode="$CODIGO"
+            cp app/build/outputs/apk/debug/app-debug.apk bastidor.apk
+          fi
+
+      - name: Guardar o APK para a release
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: android/bastidor.apk
+          if-no-files-found: error
+
+  publicar:
+    name: Publicar a release no GitHub
+    needs: [versao, agente, android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o executável compilado
+        uses: actions/download-artifact@v4
+        with:
+          name: release-agente
+          path: arquivos
+
+      - name: Baixar o APK compilado
+        uses: actions/download-artifact@v4
+        with:
+          name: release-android
+          path: arquivos
+
+      # As somas de verificação que agente e aplicativo conferem antes
+      # de trocar/instalar qualquer arquivo baixado.
+      - name: Gerar o SHA256SUMS.txt
+        shell: bash
+        working-directory: arquivos
+        run: |
+          sha256sum Bastidor.exe bastidor.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Criar a release com os três arquivos
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            arquivos/Bastidor.exe \
+            arquivos/bastidor.apk \
+            arquivos/SHA256SUMS.txt \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "Bastidor ${{ needs.versao.outputs.versao }}" \
+            --generate-notes \
+            --verify-tag

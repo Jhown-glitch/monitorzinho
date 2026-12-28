@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Pastas que o FileProvider pode compartilhar com o instalador do
+  sistema: só o cache de atualizações, onde o APK conferido espera.
+-->
+<paths>
+    <cache-path
+        name="atualizacoes"
+        path="atualizacoes/" />
+</paths>
