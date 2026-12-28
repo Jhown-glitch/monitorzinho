@@ -46,7 +46,7 @@ class ClienteBastidor {
     var ouvinte: Ouvinte? = null
 
     /** Versão instalada, para o "ola"; a tela preenche ao abrir. */
-    var versaoApp: String = "0.2.0"
+    var versaoApp: String = "0.3.1"
 
     private val principal = Handler(Looper.getMainLooper())
     private val http = OkHttpClient.Builder()
@@ -201,10 +201,9 @@ class ClienteBastidor {
     }
 
     /**
-     * Aperta um botão do caminhão no ETS2 (`gaming.botao`): farol,
-     * luzAlta, piscaEsquerdo, piscaDireito, alerta, buzina, freioMotor,
-     * freioEstacionamento, limpador, pilotoAutomatico ou motor.
-     * Id fora do contrato é ignorado aqui, sem ir para a rede.
+     * Aperta um botão do caminhão no ETS2 (`gaming.botao`): qualquer
+     * id do kit completo em [BOTOES_GAMING]. Id fora do contrato é
+     * ignorado aqui, sem ir para a rede.
      */
     fun botaoGaming(botao: String) {
         if (botao !in BOTOES_GAMING) return
@@ -526,11 +525,26 @@ class ClienteBastidor {
             "iniciar-live", "parar-live", "iniciar-gravacao", "parar-gravacao"
         )
 
-        /** Botões aceitos em `gaming.botao`, como fechado no contrato. */
+        /**
+         * Botões aceitos em `gaming.botao`: o kit completo aprovado
+         * pelo Davi (perfil "Jhown"), incluindo `giroChave`, a
+         * sequência elétrica → espera → motor que o agente faz.
+         */
         val BOTOES_GAMING = setOf(
-            "farol", "luzAlta", "piscaEsquerdo", "piscaDireito", "alerta",
-            "buzina", "freioMotor", "freioEstacionamento", "limpador",
-            "pilotoAutomatico", "motor"
+            "eletrica", "motor", "giroChave", "piscaEsquerdo",
+            "piscaDireito", "alerta", "farol", "luzAlta",
+            "luzDesligada", "luzPosicao", "luzFarolDireto", "luzCabine",
+            "giroflex", "sinalLuz", "freioMotor", "freioMotorMais",
+            "freioMotorMenos", "retarderMais", "retarderMenos", "retarderAutomatico",
+            "freioReboque", "freioEstacionamento", "eixoElevavel", "eixoReboque",
+            "diferencial", "modoPotencia", "suspDianteiraSobe", "suspDianteiraDesce",
+            "suspTraseiraSobe", "suspTraseiraDesce", "suspensaoReset", "suspReboqueSobe",
+            "suspReboqueDesce", "deslizarEixoFrente", "deslizarEixoTras", "pilotoAutomatico",
+            "cruzeiroMais", "cruzeiroMenos", "cruzeiroRetoma", "cruzeiroAdaptativo",
+            "assistenteFaixa", "buzina", "buzinaAr", "engatar",
+            "limpador", "limpadorAtras", "janelaEsquerdaAbre", "janelaEsquerdaFecha",
+            "janelaDireitaAbre", "janelaDireitaFecha", "persianaEsquerdaSobe", "persianaEsquerdaDesce",
+            "persianaDireitaSobe", "persianaDireitaDesce", "portas"
         )
     }
 }

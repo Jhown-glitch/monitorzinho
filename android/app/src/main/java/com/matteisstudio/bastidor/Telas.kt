@@ -26,12 +26,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Height
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Lightbulb
@@ -882,36 +896,104 @@ private fun AbaStreamer(
     }
 }
 
-/** Um botão do caminhão: id do protocolo, rótulo e ícone da grade. */
+/** Um botão do caminhão: id do protocolo, rótulo, ícone e seção da grade. */
 private data class BotaoGamingInfo(
     val id: String,
     val rotulo: String,
-    val icone: ImageVector
+    val icone: ImageVector,
+    val secao: String
+)
+
+/** Seções da grade do Gaming, na ordem em que aparecem na aba. */
+private val SECOES_GAMING = listOf(
+    "Chave e motor",
+    "Luzes e setas",
+    "Freios",
+    "Suspensão e eixos",
+    "Cruzeiro",
+    "Cabine"
 )
 
 /**
- * O kit completo de botões do ETS2, na ordem padrão da grade.
- * Os ids são os do contrato `gaming.botao`; a ordem que ele montar
- * no aparelho fica guardada nas preferências (ver Preferencias).
+ * O kit completo de botões do ETS2 aprovado pelo Davi (perfil
+ * "Jhown"), agrupado por seção. Os ids são os do contrato
+ * `gaming.botao` — os antigos (farol, piscaEsquerdo,
+ * pilotoAutomatico, motor...) foram mantidos para a organização
+ * guardada no aparelho continuar valendo; botão novo entra no fim
+ * da ordem salva, dentro da seção dele (ver reconciliarOrdemGaming).
  */
 private val BOTOES_GAMING_PADRAO = listOf(
-    BotaoGamingInfo("farol", "Farol", Icons.Filled.Lightbulb),
-    BotaoGamingInfo("luzAlta", "Luz alta", Icons.Filled.WbSunny),
-    BotaoGamingInfo("piscaEsquerdo", "Seta esquerda", Icons.Filled.ArrowBack),
-    BotaoGamingInfo("piscaDireito", "Seta direita", Icons.Filled.ArrowForward),
-    BotaoGamingInfo("alerta", "Pisca-alerta", Icons.Filled.Warning),
-    BotaoGamingInfo("buzina", "Buzina", Icons.Filled.VolumeUp),
-    BotaoGamingInfo("freioMotor", "Freio motor", Icons.Filled.Speed),
-    BotaoGamingInfo("freioEstacionamento", "Freio de mão", Icons.Filled.LocalParking),
-    BotaoGamingInfo("limpador", "Limpador", Icons.Filled.Opacity),
-    BotaoGamingInfo("pilotoAutomatico", "Piloto automático", Icons.Filled.Navigation),
-    BotaoGamingInfo("motor", "Motor", Icons.Filled.PowerSettingsNew)
+    // Chave e motor: elétrica, motor e o giro de chave completo
+    // (sequência que o agente faz: elétrica, espera, motor).
+    BotaoGamingInfo("eletrica", "Elétrica", Icons.Filled.Bolt, "Chave e motor"),
+    BotaoGamingInfo("motor", "Motor", Icons.Filled.PowerSettingsNew, "Chave e motor"),
+    BotaoGamingInfo("giroChave", "Giro de chave", Icons.Filled.PlayArrow, "Chave e motor"),
+    // Luzes e setas
+    BotaoGamingInfo("piscaEsquerdo", "Seta esquerda", Icons.Filled.ArrowBack, "Luzes e setas"),
+    BotaoGamingInfo("piscaDireito", "Seta direita", Icons.Filled.ArrowForward, "Luzes e setas"),
+    BotaoGamingInfo("alerta", "Pisca-alerta", Icons.Filled.Warning, "Luzes e setas"),
+    BotaoGamingInfo("farol", "Farol", Icons.Filled.Lightbulb, "Luzes e setas"),
+    BotaoGamingInfo("luzAlta", "Luz alta", Icons.Filled.WbSunny, "Luzes e setas"),
+    BotaoGamingInfo("luzDesligada", "Luz desligada", Icons.Filled.DarkMode, "Luzes e setas"),
+    BotaoGamingInfo("luzPosicao", "Luz de posição", Icons.Filled.LightMode, "Luzes e setas"),
+    BotaoGamingInfo("luzFarolDireto", "Farol direto", Icons.Filled.Lightbulb, "Luzes e setas"),
+    BotaoGamingInfo("luzCabine", "Luz da cabine", Icons.Filled.Lightbulb, "Luzes e setas"),
+    BotaoGamingInfo("giroflex", "Giroflex", Icons.Filled.Warning, "Luzes e setas"),
+    BotaoGamingInfo("sinalLuz", "Sinal de luz", Icons.Filled.FlashOn, "Luzes e setas"),
+    // Freios
+    BotaoGamingInfo("freioMotor", "Freio motor", Icons.Filled.Speed, "Freios"),
+    BotaoGamingInfo("freioMotorMais", "Freio motor +", Icons.Filled.Add, "Freios"),
+    BotaoGamingInfo("freioMotorMenos", "Freio motor −", Icons.Filled.Remove, "Freios"),
+    BotaoGamingInfo("retarderMais", "Retarder +", Icons.Filled.Add, "Freios"),
+    BotaoGamingInfo("retarderMenos", "Retarder −", Icons.Filled.Remove, "Freios"),
+    BotaoGamingInfo("retarderAutomatico", "Retarder automático", Icons.Filled.Speed, "Freios"),
+    BotaoGamingInfo("freioReboque", "Freio do reboque", Icons.Filled.Speed, "Freios"),
+    BotaoGamingInfo("freioEstacionamento", "Freio de mão", Icons.Filled.LocalParking, "Freios"),
+    // Suspensão e eixos
+    BotaoGamingInfo("eixoElevavel", "Eixo elevável", Icons.Filled.Height, "Suspensão e eixos"),
+    BotaoGamingInfo("eixoReboque", "Eixo do reboque", Icons.Filled.Height, "Suspensão e eixos"),
+    BotaoGamingInfo("diferencial", "Diferencial", Icons.Filled.Tune, "Suspensão e eixos"),
+    BotaoGamingInfo("modoPotencia", "Modo potência", Icons.Filled.Bolt, "Suspensão e eixos"),
+    BotaoGamingInfo("suspDianteiraSobe", "Susp. dianteira ↑", Icons.Filled.ArrowUpward, "Suspensão e eixos"),
+    BotaoGamingInfo("suspDianteiraDesce", "Susp. dianteira ↓", Icons.Filled.ArrowDownward, "Suspensão e eixos"),
+    BotaoGamingInfo("suspTraseiraSobe", "Susp. traseira ↑", Icons.Filled.ArrowUpward, "Suspensão e eixos"),
+    BotaoGamingInfo("suspTraseiraDesce", "Susp. traseira ↓", Icons.Filled.ArrowDownward, "Suspensão e eixos"),
+    BotaoGamingInfo("suspensaoReset", "Suspensão reset", Icons.Filled.Replay, "Suspensão e eixos"),
+    BotaoGamingInfo("suspReboqueSobe", "Susp. reboque ↑", Icons.Filled.ArrowUpward, "Suspensão e eixos"),
+    BotaoGamingInfo("suspReboqueDesce", "Susp. reboque ↓", Icons.Filled.ArrowDownward, "Suspensão e eixos"),
+    BotaoGamingInfo("deslizarEixoFrente", "Deslizar eixo →", Icons.Filled.ArrowForward, "Suspensão e eixos"),
+    BotaoGamingInfo("deslizarEixoTras", "Deslizar eixo ←", Icons.Filled.ArrowBack, "Suspensão e eixos"),
+    // Cruzeiro (pilotoAutomatico é o id antigo do cruzeiro)
+    BotaoGamingInfo("pilotoAutomatico", "Cruzeiro", Icons.Filled.Navigation, "Cruzeiro"),
+    BotaoGamingInfo("cruzeiroMais", "Cruzeiro +", Icons.Filled.Add, "Cruzeiro"),
+    BotaoGamingInfo("cruzeiroMenos", "Cruzeiro −", Icons.Filled.Remove, "Cruzeiro"),
+    BotaoGamingInfo("cruzeiroRetoma", "Cruzeiro retoma", Icons.Filled.Replay, "Cruzeiro"),
+    BotaoGamingInfo("cruzeiroAdaptativo", "Cruzeiro adaptativo", Icons.Filled.Navigation, "Cruzeiro"),
+    BotaoGamingInfo("assistenteFaixa", "Assistente de faixa", Icons.Filled.Navigation, "Cruzeiro"),
+    // Cabine
+    BotaoGamingInfo("buzina", "Buzina", Icons.Filled.VolumeUp, "Cabine"),
+    BotaoGamingInfo("buzinaAr", "Buzina a ar", Icons.Filled.Campaign, "Cabine"),
+    BotaoGamingInfo("engatar", "Engatar", Icons.Filled.Link, "Cabine"),
+    BotaoGamingInfo("limpador", "Limpador", Icons.Filled.Opacity, "Cabine"),
+    BotaoGamingInfo("limpadorAtras", "Limpador atrás", Icons.Filled.Undo, "Cabine"),
+    BotaoGamingInfo("janelaEsquerdaAbre", "Janela esq. abre", Icons.Filled.ArrowUpward, "Cabine"),
+    BotaoGamingInfo("janelaEsquerdaFecha", "Janela esq. fecha", Icons.Filled.ArrowDownward, "Cabine"),
+    BotaoGamingInfo("janelaDireitaAbre", "Janela dir. abre", Icons.Filled.ArrowUpward, "Cabine"),
+    BotaoGamingInfo("janelaDireitaFecha", "Janela dir. fecha", Icons.Filled.ArrowDownward, "Cabine"),
+    BotaoGamingInfo("persianaEsquerdaSobe", "Persiana esq. ↑", Icons.Filled.ArrowUpward, "Cabine"),
+    BotaoGamingInfo("persianaEsquerdaDesce", "Persiana esq. ↓", Icons.Filled.ArrowDownward, "Cabine"),
+    BotaoGamingInfo("persianaDireitaSobe", "Persiana dir. ↑", Icons.Filled.ArrowUpward, "Cabine"),
+    BotaoGamingInfo("persianaDireitaDesce", "Persiana dir. ↓", Icons.Filled.ArrowDownward, "Cabine"),
+    BotaoGamingInfo("portas", "Portas", Icons.Filled.Lock, "Cabine")
 )
 
 /**
  * Junta a ordem guardada com o kit atual: o que ele ordenou vem
  * primeiro (ids desconhecidos ou repetidos caem fora) e botão novo
- * de uma versão futura entra no fim, em vez de sumir da grade.
+ * entra no fim, na seção dele, em vez de sumir da grade. É assim
+ * que a organização antiga (kit de 11 botões) migra para o kit
+ * completo sem quebrar: os 11 mantêm a ordem/ocultos dele e os
+ * novos aparecem nas seções.
  */
 private fun reconciliarOrdemGaming(ordemSalva: List<String>): List<BotaoGamingInfo> {
     val porId = BOTOES_GAMING_PADRAO.associateBy { it.id }
@@ -924,16 +1006,19 @@ private fun reconciliarOrdemGaming(ordemSalva: List<String>): List<BotaoGamingIn
 /** O botão está "ligado" na telemetria? (destaque roxo na grade) */
 private fun botaoGamingAtivo(id: String, gaming: EstadoGaming): Boolean =
     when (id) {
-        "farol" -> gaming.luzes >= 2
+        "motor", "giroChave" -> gaming.motor
+        "farol", "luzFarolDireto" -> gaming.luzes >= 2
         "luzAlta" -> gaming.luzes >= 3
+        "luzDesligada" -> gaming.luzes == 0
+        "luzPosicao" -> gaming.luzes == 1
         "piscaEsquerdo" -> gaming.setaEsquerda
         "piscaDireito" -> gaming.setaDireita
         "alerta" -> gaming.setaEsquerda && gaming.setaDireita
         "freioEstacionamento" -> gaming.freioEstacionamento
         "limpador" -> gaming.limpador
-        "motor" -> gaming.motor
-        // Buzina, freio motor e piloto automático não têm estado no
-        // contrato: são só toque, sem destaque.
+        // O resto (elétrica, buzinas, freios auxiliares, suspensão,
+        // cruzeiro, janelas...) não tem estado na telemetria que o
+        // agente expõe: é só toque, sem destaque.
         else -> false
     }
 
@@ -976,15 +1061,32 @@ private fun AbaGaming(
         aoSalvarOrganizacao(novaOrdem.map { it.id }, novosOcultos)
     }
 
-    // Move o botão uma casa para antes (-1) ou depois (+1) na ordem
-    // completa (ocultos contam, para a posição não pular ao exibir).
+    // Move o botão uma casa para antes (-1) ou depois (+1) dentro
+    // da seção dele (a grade é agrupada; botão não troca de seção
+    // ao reordenar). Ocultos contam, para a posição não pular ao
+    // exibir de novo.
     fun mover(indice: Int, direcao: Int) {
-        val destino = indice + direcao
-        if (indice !in ordem.indices || destino !in ordem.indices) return
+        if (indice !in ordem.indices) return
+        val secao = ordem[indice].secao
+        val destino = if (direcao < 0)
+            (indice - 1 downTo 0).firstOrNull { ordem[it].secao == secao }
+        else
+            (indice + 1..ordem.lastIndex).firstOrNull { ordem[it].secao == secao }
+        if (destino == null) return
         val novaOrdem = ordem.toMutableList()
         val botao = novaOrdem.removeAt(indice)
         novaOrdem.add(destino, botao)
         salvar(novaOrdem, ocultos)
+    }
+
+    // Tem vizinho na mesma seção para onde mover? (liga/desliga a seta)
+    fun podeMover(indice: Int, direcao: Int): Boolean {
+        if (indice !in ordem.indices) return false
+        val secao = ordem[indice].secao
+        return if (direcao < 0)
+            (indice - 1 downTo 0).any { ordem[it].secao == secao }
+        else
+            (indice + 1..ordem.lastIndex).any { ordem[it].secao == secao }
     }
 
     fun alternarOculto(id: String) {
@@ -1264,8 +1366,19 @@ private fun AbaGaming(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
-            // Grade de três colunas dentro da rolagem da aba.
-            visiveis.chunked(3).forEach { linha ->
+            // Grade de três colunas, agrupada por seção, dentro da
+            // rolagem da aba. Seção sem botão visível não aparece.
+            SECOES_GAMING.forEach { secao ->
+                val daSecao = visiveis.filter { it.secao == secao }
+                if (daSecao.isEmpty()) return@forEach
+                Text(
+                    text = secao,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 10.dp)
+                )
+                daSecao.chunked(3).forEach { linha ->
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(bottom = 12.dp)
@@ -1333,7 +1446,7 @@ private fun AbaGaming(
                                     ) {
                                         IconButton(
                                             onClick = { mover(indice, -1) },
-                                            enabled = indice > 0,
+                                            enabled = podeMover(indice, -1),
                                             modifier = Modifier.size(38.dp)
                                         ) {
                                             Icon(
@@ -1359,7 +1472,7 @@ private fun AbaGaming(
                                         }
                                         IconButton(
                                             onClick = { mover(indice, 1) },
-                                            enabled = indice < ordem.lastIndex,
+                                            enabled = podeMover(indice, 1),
                                             modifier = Modifier.size(38.dp)
                                         ) {
                                             Icon(
@@ -1376,6 +1489,7 @@ private fun AbaGaming(
                     }
                     // Linha incompleta: completa o espaço para alinhar.
                     repeat(3 - linha.size) { Spacer(Modifier.weight(1f)) }
+                }
                 }
             }
         }

@@ -20,8 +20,8 @@ android {
         // release injeta os da tag (vX.Y.Z) por -PbastidorVersionName /
         // -PbastidorVersionCode. É o versionName que o app compara com
         // a release mais nova na atualização automática.
-        versionCode = (findProperty("bastidorVersionCode") as String?)?.toIntOrNull() ?: 200
-        versionName = (findProperty("bastidorVersionName") as String?) ?: "0.3.0"
+        versionCode = (findProperty("bastidorVersionCode") as String?)?.toIntOrNull() ?: 301
+        versionName = (findProperty("bastidorVersionName") as String?) ?: "0.3.1"
     }
 
     // Assinatura própria, quando o workflow de release fornece a chave

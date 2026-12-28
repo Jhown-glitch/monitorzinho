@@ -47,13 +47,15 @@ Dados locais (tokens, grade, senha do OBS, log) ficam em
   ao abrir o jogo, aceita o aviso de recursos avançados do SDK. Sem
   isso, o app mostra o erro orientando instalar/aceitar; com o jogo
   fechado, mostra só "fechado".
-- Os botões do app apertam as **teclas padrão** do ETS2 pelo scan
-  code, segurando ~150 ms, e só com o jogo em foco no PC:
-  farol `L`, luz alta `K`, pisca esquerdo `[`, pisca direito `]`,
-  alerta `F`, buzina `H`, freio motor `B`, freio de estacionamento
-  `Espaço`, limpador `P`, piloto automático `C`, motor `E`.
-  Se você remapeou alguma tecla no jogo, o botão segue apertando a
-  padrão — volta a tecla ao padrão no jogo para o botão funcionar.
+- Os botões do app são o **kit completo** (55 botões em 6 seções),
+  apertando pelo scan code, segurando ~150 ms, e só com o jogo em
+  foco no PC. As teclas são as do perfil **"Jhown"** do Davi:
+  controles que não tinham tecla nesse perfil ganharam combinações
+  com Alt no `controls.sii` dele (tabela completa id → tecla no
+  `../protocolo/PROTOCOLO.md`, Parte 4). Em outro perfil, o botão só
+  funciona se a mesma tecla estiver atribuída ao mesmo controle.
+  O botão **Giro de chave** é sequência: elétrica `Q`, espera
+  ~800 ms, motor `E`.
 
 ## Compilar
 

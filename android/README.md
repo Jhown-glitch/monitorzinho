@@ -18,7 +18,12 @@ Contrato com o agente: `../protocolo/PROTOCOLO.md`.
    servidor WebSocket dele (porta 4455) quando fechado/com erro; com o
    OBS conectado, grade de cenas (a atual destacada em roxo), selos
    AO VIVO/GRAVANDO, iniciar/parar live e gravação (parar pede
-   confirmação) e mixer simples (volume e mudo por fonte).
+   confirmação) e mixer simples (volume e mudo por fonte) — e
+   **Gaming** (telemetria do ETS2, de `gaming.estado`, e o kit
+   completo de 55 botões do caminhão em 6 seções, de
+   `gaming.botao`, incluindo o giro de chave elétrica → espera →
+   motor; segurar um botão organiza a grade — ocultar/exibir e
+   reordenar dentro da seção — guardado neste aparelho).
 
 Tela sempre ligada, reconexão automática com espera crescente e trava de
 rede local: o app só conecta em endereços privados/link-local.

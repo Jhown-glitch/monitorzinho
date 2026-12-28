@@ -55,15 +55,18 @@ namespace Bastidor.Agente.Gaming;
 /// do módulo do OBS junta rajadas. Pedir "gaming.estado" força uma
 /// leitura fresca na hora, nunca repete retrato velho.
 ///
-/// Botões ("gaming.botao"): cada botão aperta a tecla padrão do ETS2
-/// pelo scan code (MapVirtualKey + keybd_event, segurando ~150 ms,
-/// como o legado fazia), e só se o ETS2 estiver em foco no PC —
-/// fora de foco, nada é apertado e o erro volta em português.
-/// Teclas padrão (se remapear no jogo, o botão segue apertando a
-/// padrão; tabela também no README do agente):
-///   farol L · luzAlta K · piscaEsquerdo [ · piscaDireito ] ·
-///   alerta F · buzina H · freioMotor B · freioEstacionamento Espaço ·
-///   limpador P · pilotoAutomatico C · motor E
+/// Botões ("gaming.botao"): o kit completo aprovado pelo Davi sobre
+/// o perfil "Jhown" dele. Cada botão aperta a tecla combinada pelo
+/// scan code (MapVirtualKey + keybd_event, segurando ~150 ms; Alt =
+/// combinação com Alt, para os controles que no perfil dele não
+/// tinham tecla e ganharam uma no controls.sii), e só se o ETS2
+/// estiver em foco no PC — fora de foco, nada é apertado e o erro
+/// volta em português. A tabela completa id → tecla está no
+/// dicionário Botoes abaixo e no protocolo (Parte 4).
+/// Exceção: "giroChave" não é tecla única — simula o giro de chave
+/// que o Davi fazia na mão: aperta a elétrica (Q), espera ~800 ms
+/// com o painel acendendo e aperta o motor (E), conferindo o foco
+/// do jogo de novo antes da segunda tecla.
 ///
 /// Um erro aqui nunca derruba os outros módulos: tudo é contido no
 /// laço de leitura e registrado no log só quando a situação muda.
@@ -98,24 +101,89 @@ internal sealed class ModuloEts2 : IDisposable
     /// <summary>Mesmo com mudança contínua, avisa pelo menos neste ritmo.</summary>
     private static readonly TimeSpan AvisoMaximo = TimeSpan.FromMilliseconds(800);
 
+    /// <summary>Uma tecla do kit: código virtual + Alt? + estendida?</summary>
+    private readonly record struct BotaoTecla(
+        byte Tecla, bool ComAlt = false, bool Estendida = false);
+
     /// <summary>
-    /// Botões do app → tecla virtual padrão do ETS2. O scan code sai
-    /// do MapVirtualKey na hora de apertar (ver Teclas.ApertarComScanCode).
+    /// Botões do app → tecla do perfil "Jhown" do Davi. O scan code
+    /// sai do MapVirtualKey na hora de apertar (ver
+    /// Teclas.ApertarCombinacaoComScanCode). Os ids antigos
+    /// (farol, piscaEsquerdo, pilotoAutomatico...) foram mantidos
+    /// para a organização guardada no celular continuar valendo —
+    /// só a tecla das setas mudou ([ e ] no perfil dele são freio
+    /// motor +/−, por isso seta virou Alt+Q/Alt+W).
+    /// "giroChave" não está aqui: é sequência, ver AcionarBotao.
     /// </summary>
-    private static readonly Dictionary<string, byte> Botoes = new()
+    private static readonly Dictionary<string, BotaoTecla> Botoes = new()
     {
-        ["farol"] = 0x4C,               // L
-        ["luzAlta"] = 0x4B,             // K
-        ["piscaEsquerdo"] = 0xDB,       // [  (VK_OEM_4)
-        ["piscaDireito"] = 0xDD,        // ]  (VK_OEM_6)
-        ["alerta"] = 0x46,              // F
-        ["buzina"] = 0x48,              // H
-        ["freioMotor"] = 0x42,          // B
-        ["freioEstacionamento"] = 0x20, // Espaço
-        ["limpador"] = 0x50,            // P
-        ["pilotoAutomatico"] = 0x43,    // C
-        ["motor"] = 0x45,               // E
+        // Chave e motor
+        ["eletrica"] = new(0x51),              // Q
+        ["motor"] = new(0x45),                 // E
+        // Luzes e setas
+        ["piscaEsquerdo"] = new(0x51, ComAlt: true),   // Alt+Q
+        ["piscaDireito"] = new(0x57, ComAlt: true),    // Alt+W
+        ["alerta"] = new(0x46),                // F
+        ["farol"] = new(0x4C),                 // L
+        ["luzAlta"] = new(0x4B),               // K
+        ["luzDesligada"] = new(0x31, ComAlt: true),    // Alt+1
+        ["luzPosicao"] = new(0x32, ComAlt: true),      // Alt+2
+        ["luzFarolDireto"] = new(0x33, ComAlt: true),  // Alt+3
+        ["luzCabine"] = new(0x4C, ComAlt: true),       // Alt+L
+        ["giroflex"] = new(0x4F),              // O
+        ["sinalLuz"] = new(0x4A),              // J
+        // Freios
+        ["freioMotor"] = new(0x42),            // B
+        ["freioMotorMais"] = new(0xDB),        // [  (VK_OEM_4)
+        ["freioMotorMenos"] = new(0xDD),       // ]  (VK_OEM_6)
+        ["retarderMais"] = new(0xBA),          // ;  (VK_OEM_1)
+        ["retarderMenos"] = new(0xDE),         // '  (VK_OEM_7)
+        ["retarderAutomatico"] = new(0x52, ComAlt: true), // Alt+R
+        ["freioReboque"] = new(0x54, ComAlt: true),       // Alt+T
+        ["freioEstacionamento"] = new(0x20),   // Espaço
+        // Suspensão e eixos
+        ["eixoElevavel"] = new(0x55),          // U
+        ["eixoReboque"] = new(0x5A),           // Z
+        ["diferencial"] = new(0x56),           // V
+        ["modoPotencia"] = new(0xBF),          // /  (VK_OEM_2)
+        ["suspDianteiraSobe"] = new(0x55, ComAlt: true),  // Alt+U
+        ["suspDianteiraDesce"] = new(0x4A, ComAlt: true), // Alt+J
+        ["suspTraseiraSobe"] = new(0x49, ComAlt: true),   // Alt+I
+        ["suspTraseiraDesce"] = new(0xBD),     // -  (VK_OEM_MINUS)
+        ["suspensaoReset"] = new(0xBB),        // =  (VK_OEM_PLUS)
+        ["suspReboqueSobe"] = new(0x4F, ComAlt: true),    // Alt+O
+        ["suspReboqueDesce"] = new(0x4B, ComAlt: true),   // Alt+K
+        ["deslizarEixoFrente"] = new(0x34, ComAlt: true), // Alt+4
+        ["deslizarEixoTras"] = new(0x35, ComAlt: true),   // Alt+5
+        // Cruzeiro (pilotoAutomatico é o id antigo do cruzeiro)
+        ["pilotoAutomatico"] = new(0x43),      // C
+        ["cruzeiroMais"] = new(0x26, ComAlt: true, Estendida: true),  // Alt+↑
+        ["cruzeiroMenos"] = new(0x28, ComAlt: true, Estendida: true), // Alt+↓
+        ["cruzeiroRetoma"] = new(0x43, ComAlt: true),     // Alt+C
+        ["cruzeiroAdaptativo"] = new(0x41, ComAlt: true), // Alt+A
+        ["assistenteFaixa"] = new(0x53, ComAlt: true),    // Alt+S
+        // Cabine
+        ["buzina"] = new(0x48),                // H
+        ["buzinaAr"] = new(0x4E),              // N
+        ["engatar"] = new(0x54),               // T
+        ["limpador"] = new(0x50),              // P
+        ["limpadorAtras"] = new(0x50, ComAlt: true),      // Alt+P
+        ["janelaEsquerdaAbre"] = new(0xBC),    // ,  (VK_OEM_COMMA)
+        ["janelaEsquerdaFecha"] = new(0xBE),   // .  (VK_OEM_PERIOD)
+        ["janelaDireitaAbre"] = new(0x36, ComAlt: true),  // Alt+6
+        ["janelaDireitaFecha"] = new(0x37, ComAlt: true), // Alt+7
+        ["persianaEsquerdaSobe"] = new(0x38, ComAlt: true),  // Alt+8
+        ["persianaEsquerdaDesce"] = new(0x39, ComAlt: true), // Alt+9
+        ["persianaDireitaSobe"] = new(0x30, ComAlt: true),   // Alt+0
+        ["persianaDireitaDesce"] = new(0x4D, ComAlt: true),  // Alt+M
+        ["portas"] = new(0x44, ComAlt: true),  // Alt+D
     };
+
+    /// <summary>Id do botão especial do giro de chave (sequência Q → E).</summary>
+    private const string BotaoGiroChave = "giroChave";
+
+    /// <summary>Pausa entre a elétrica e o motor no giro de chave.</summary>
+    private const int EsperaGiroChaveMs = 800;
 
     /// <summary>Quanto tempo a tecla fica apertada (o legado usava 180 ms).</summary>
     private const int SegurarTeclaMs = 150;
@@ -227,9 +295,11 @@ internal sealed class ModuloEts2 : IDisposable
     // ------------------------------------------------------------------
 
     /// <summary>
-    /// "gaming.botao" com dados {"botao": nome}: aperta a tecla padrão
-    /// do ETS2, só com o jogo em foco no PC. Fora de foco (ou com o
-    /// jogo fechado) nenhuma tecla é apertada.
+    /// "gaming.botao" com dados {"botao": nome}: aperta a tecla do
+    /// kit (ou a sequência do giro de chave), só com o jogo em foco
+    /// no PC. Fora de foco (ou com o jogo fechado) nenhuma tecla é
+    /// apertada. O giro de chave segura a resposta por ~1 s (a pausa
+    /// entre elétrica e motor); os demais botões respondem na hora.
     /// </summary>
     public string? AcionarBotao(JsonObject? dados)
     {
@@ -237,7 +307,8 @@ internal sealed class ModuloEts2 : IDisposable
                     && valor.TryGetValue<string>(out var texto)
             ? texto
             : "";
-        if (!Botoes.TryGetValue(botao, out var tecla))
+        var ehGiroChave = botao == BotaoGiroChave;
+        if (!ehGiroChave && !Botoes.TryGetValue(botao, out _))
             return $"Botão desconhecido: \"{botao}\".";
 
         if (!JogoEmFoco())
@@ -251,7 +322,28 @@ internal sealed class ModuloEts2 : IDisposable
 
         try
         {
-            Teclas.ApertarComScanCode(tecla, SegurarTeclaMs);
+            if (ehGiroChave)
+            {
+                // Giro de chave: elétrica primeiro, painel acende,
+                // motor depois — como o Davi fazia na mão.
+                var eletrica = Botoes["eletrica"];
+                Teclas.ApertarCombinacaoComScanCode(
+                    eletrica.ComAlt, eletrica.Tecla, SegurarTeclaMs);
+                Thread.Sleep(EsperaGiroChaveMs);
+                // Se o foco saiu do jogo na pausa, não aperta o
+                // motor em outro programa: avisa o que aconteceu.
+                if (!JogoEmFoco())
+                    return "A elétrica ligou, mas o ETS2 saiu de foco " +
+                           "antes do motor. Clica na janela do jogo e " +
+                           "usa o botão Motor.";
+                var motor = Botoes["motor"];
+                Teclas.ApertarCombinacaoComScanCode(
+                    motor.ComAlt, motor.Tecla, SegurarTeclaMs);
+                return null;
+            }
+            var tecla = Botoes[botao];
+            Teclas.ApertarCombinacaoComScanCode(
+                tecla.ComAlt, tecla.Tecla, SegurarTeclaMs, tecla.Estendida);
             return null;
         }
         catch (Exception ex)

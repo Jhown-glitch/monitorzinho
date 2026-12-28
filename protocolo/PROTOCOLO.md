@@ -167,12 +167,31 @@ com o jogo nem com o plugin. Módulo aditivo: entra no `ola` e no
     1 lanterna, 2 farol baixo, 3 farol alto), `carga`/`destino`/
     `caminhao` texto (pode vir vazio).
 - `gaming.botao` — comando, `dados {"botao": "farol"}`: aperta a
-  tecla padrão do ETS2 pelo scan code, segurando ~150 ms. Botões e
-  teclas padrão: `farol` L, `luzAlta` K, `piscaEsquerdo` `[`,
-  `piscaDireito` `]`, `alerta` F, `buzina` H, `freioMotor` B,
-  `freioEstacionamento` Espaço, `limpador` P, `pilotoAutomatico` C,
-  `motor` E. Se o usuário remapeou as teclas no jogo, o botão segue
-  apertando a padrão.
+  tecla combinada pelo scan code, segurando ~150 ms (Alt = combinação
+  com Alt). Kit completo aprovado pelo Davi sobre o perfil "Jhown"
+  dele (controles que não tinham tecla ganharam as combinações com
+  Alt no `controls.sii` desse perfil; os ids antigos foram mantidos
+  para a organização guardada no celular continuar valendo):
+
+  | Seção no app | Botões (id → tecla) |
+  |---|---|
+  | Chave e motor | `eletrica` Q · `motor` E · `giroChave` (sequência, abaixo) |
+  | Luzes e setas | `piscaEsquerdo` Alt+Q · `piscaDireito` Alt+W · `alerta` F · `farol` L · `luzAlta` K · `luzDesligada` Alt+1 · `luzPosicao` Alt+2 · `luzFarolDireto` Alt+3 · `luzCabine` Alt+L · `giroflex` O · `sinalLuz` J |
+  | Freios | `freioMotor` B · `freioMotorMais` `[` · `freioMotorMenos` `]` · `retarderMais` `;` · `retarderMenos` `'` · `retarderAutomatico` Alt+R · `freioReboque` Alt+T · `freioEstacionamento` Espaço |
+  | Suspensão e eixos | `eixoElevavel` U · `eixoReboque` Z · `diferencial` V · `modoPotencia` `/` · `suspDianteiraSobe` Alt+U · `suspDianteiraDesce` Alt+J · `suspTraseiraSobe` Alt+I · `suspTraseiraDesce` `-` · `suspensaoReset` `=` · `suspReboqueSobe` Alt+O · `suspReboqueDesce` Alt+K · `deslizarEixoFrente` Alt+4 · `deslizarEixoTras` Alt+5 |
+  | Cruzeiro | `pilotoAutomatico` C · `cruzeiroMais` Alt+↑ · `cruzeiroMenos` Alt+↓ · `cruzeiroRetoma` Alt+C · `cruzeiroAdaptativo` Alt+A · `assistenteFaixa` Alt+S |
+  | Cabine | `buzina` H · `buzinaAr` N · `engatar` T · `limpador` P · `limpadorAtras` Alt+P · `janelaEsquerdaAbre` `,` · `janelaEsquerdaFecha` `.` · `janelaDireitaAbre` Alt+6 · `janelaDireitaFecha` Alt+7 · `persianaEsquerdaSobe` Alt+8 · `persianaEsquerdaDesce` Alt+9 · `persianaDireitaSobe` Alt+0 · `persianaDireitaDesce` Alt+M · `portas` Alt+D |
+
+  - `giroChave` não é tecla única: o agente simula o giro de chave —
+    aperta a elétrica (Q), espera ~800 ms e aperta o motor (E),
+    conferindo o foco do jogo de novo antes da segunda tecla (se o
+    foco saiu na pausa, volta `ok: false` avisando que a elétrica
+    ligou e o motor não). A resposta desse comando demora ~1 s.
+  - As setas mudaram de tecla em relação ao kit inicial: no perfil
+    do Davi, `[`/`]` são freio motor +/− (não setas), por isso
+    `piscaEsquerdo`/`piscaDireito` apertam Alt+Q/Alt+W. Em outro
+    perfil, os botões só funcionam se as teclas acima estiverem
+    atribuídas aos mesmos controles no `controls.sii` dele.
 - Botão só é apertado com o **ETS2 em foco no PC**. Fora de foco ou
   com o jogo fechado, volta `resposta` com `ok: false` e `erro` em
   português simples, sem apertar tecla nenhuma e sem derrubar a

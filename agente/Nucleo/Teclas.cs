@@ -49,6 +49,43 @@ internal static class Teclas
         keybd_event(tecla, scan, soltar, UIntPtr.Zero);
     }
 
+    /// <summary>
+    /// Aperta uma combinação pelo scan code: segura o Alt (se pedido),
+    /// aperta a tecla pelo tempo pedido e solta tudo na ordem inversa.
+    /// É o jeito dos botões do kit completo do ETS2 (Alt+tecla, para
+    /// não brigar com as teclas que o jogo já usa). Setas do teclado
+    /// são teclas "estendidas": sem a bandeira própria, o jogo pode
+    /// confundir com o teclado numérico.
+    /// </summary>
+    public static void ApertarCombinacaoComScanCode(
+        bool comAlt, byte tecla, int segurarMs, bool estendida = false)
+    {
+        const byte alt = 0x12; // VK_MENU
+        const uint teclaEstendida = 0x0001;
+        const uint soltar = 0x0002;
+        var scanAlt = (byte)MapVirtualKey(alt, 0);
+        var scanTecla = (byte)MapVirtualKey(tecla, 0);
+        var bandeiraTecla = estendida ? teclaEstendida : 0u;
+        try
+        {
+            if (comAlt)
+            {
+                keybd_event(alt, scanAlt, 0, UIntPtr.Zero);
+                Thread.Sleep(30);
+            }
+            keybd_event(tecla, scanTecla, bandeiraTecla, UIntPtr.Zero);
+            Thread.Sleep(segurarMs);
+        }
+        finally
+        {
+            // Solta sempre, mesmo se algo falhar no meio: Alt preso
+            // no Windows atrapalharia o Davi fora do jogo.
+            keybd_event(tecla, scanTecla, bandeiraTecla | soltar, UIntPtr.Zero);
+            if (comAlt)
+                keybd_event(alt, scanAlt, soltar, UIntPtr.Zero);
+        }
+    }
+
     /// <summary>Aperta a mesma tecla várias vezes (volume, por exemplo).</summary>
     public static void ApertarVezes(byte tecla, int vezes)
     {

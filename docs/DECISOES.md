@@ -56,6 +56,19 @@ aqui no mesmo commit em que passa a valer.
   (o que aparece onde) fica no celular; o contador fica fora do
   escopo desta parte.
 
+- **2026-12-28 — Modo Gaming: kit completo sobre o perfil "Jhown".**
+  Lendo o `controls.sii` desse perfil (novo, nível 6, feito para a
+  live de quarta), o Davi aprovou a lista completa: 55 botões em 6
+  seções no app (Chave e motor, Luzes e setas, Freios, Suspensão e
+  eixos, Cruzeiro, Cabine). Controles sem tecla no perfil ganharam
+  combinações com Alt (atribuídas no arquivo do jogo); os ids antigos
+  foram mantidos e a organização guardada no celular migra sem
+  quebrar (botão novo entra na seção dele). As setas saíram de
+  `[`/`]` — no perfil dele essas teclas são freio motor +/− — para
+  Alt+Q/Alt+W. E entrou o **giro de chave**: botão que simula o giro
+  que o Davi fazia na mão (elétrica Q, espera ~800 ms, motor E),
+  ao lado dos botões só-elétrica e só-motor. Versão 0.3.1.
+
 ## Como publicar uma versão nova
 
 1. Confere que a `main` está no estado que você quer publicar e que as
