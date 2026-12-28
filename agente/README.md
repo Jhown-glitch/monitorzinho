@@ -3,9 +3,10 @@
 Programa C#/.NET que mora na bandeja do Windows e conversa com o aplicativo
 Android pela rede local. Contrato com o app: `../protocolo/PROTOCOLO.md`.
 
-## O que já tem (MVP, Partes 0–2)
+## O que já tem (MVP + Streamer/OBS)
 
-- **Bandeja** (`Bandeja/`): ícone roxo, menu de parear/revogar, janela do PIN.
+- **Bandeja** (`Bandeja/`): ícone roxo, menu de parear/revogar, janela do PIN
+  e janela "Senha do OBS…".
 - **Núcleo** (`Nucleo/`): servidor WebSocket na porta 8766, descoberta mDNS
   `_bastidor._tcp`, pareamento por PIN de 6 dígitos (5 min, uso único) com
   token por aparelho revogável, ping/pong e retrato inicial.
@@ -13,9 +14,26 @@ Android pela rede local. Contrato com o app: `../protocolo/PROTOCOLO.md`.
   reserva pelo título da janela; comandos por teclas de mídia/volume.
 - **Deck** (`Deck/`): grade de atalhos configurável em
   `%AppData%\Bastidor\deck.json` (criada com programas comuns + teclas).
+- **Streamer** (`Streamer/`): OBS Studio pelo obs-websocket v5
+  (`ws://127.0.0.1:4455`): cenas, fontes de áudio com volume/mudo e
+  iniciar/parar live e gravação, com reconexão automática. OBS fechado
+  aparece no app como "fechado", sem derrubar os outros módulos.
 
-Dados locais (tokens, grade, log) ficam em `%AppData%\Bastidor`, fora do
-repositório. Nada de segredo no código.
+Dados locais (tokens, grade, senha do OBS, log) ficam em
+`%AppData%\Bastidor`, fora do repositório. Nada de segredo no código.
+
+## OBS (modo Streamer)
+
+- No OBS, liga o servidor WebSocket em **Ferramentas → Configurações do
+  servidor WebSocket** (porta padrão 4455). Sem isso, o app mostra o OBS
+  como fechado.
+- Se lá tiver senha, informa a mesma no agente: botão direito no ícone da
+  bandeja → **"Senha do OBS…"**. Ela fica em `%AppData%\Bastidor\obs.json`,
+  fora do repositório, e salvar/limpar reconecta na hora. Sem senha no OBS,
+  não precisa fazer nada (ou limpa a salva).
+- Senha recusada aparece no app como erro pedindo para conferir a senha na
+  bandeja; o agente tenta de novo a cada ~15s (e a cada ~5s com o OBS
+  fechado), então abrir o OBS depois já conecta sozinho.
 
 ## Compilar
 

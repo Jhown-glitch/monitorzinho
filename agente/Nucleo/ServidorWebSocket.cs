@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bastidor.Agente.Deck;
 using Bastidor.Agente.Midia;
+using Bastidor.Agente.Streamer;
 
 namespace Bastidor.Agente.Nucleo;
 
@@ -16,8 +17,8 @@ namespace Bastidor.Agente.Nucleo;
 ///   2. Agente responde "ola" dizendo se está pareado.
 ///   3. Sem token, só aceita "nucleo.parear" com o PIN da bandeja;
 ///      certo o PIN, devolve o token na "resposta".
-///   4. Pareado, recebe o retrato inicial (nucleo/midia/deck) e depois
-///      só as mudanças. Comandos levam "id" e ganham "resposta".
+///   4. Pareado, recebe o retrato inicial (nucleo/midia/deck/streamer)
+///      e depois só as mudanças. Comandos levam "id" e ganham "resposta".
 ///   5. "ping" a cada 15s; silêncio de 45s derruba a conexão.
 /// </summary>
 internal sealed class ServidorWebSocket : IDisposable
@@ -25,6 +26,11 @@ internal sealed class ServidorWebSocket : IDisposable
     private readonly Pareamento _pareamento;
     private readonly ModuloMidia _midia;
     private readonly ModuloDeck _deck;
+    private readonly ModuloObs _streamer;
+    // Último estado do streamer já anunciado no "nucleo.estado", para
+    // só retransmitir o núcleo quando ele muda (ok/fechado/erro) — e
+    // não a cada mexidinha de volume do OBS.
+    private string _ultimoEstadoStreamer;
     private HttpListener _ouvinte = new();
     private readonly List<Cliente> _clientes = new();
     private readonly object _cadeadoClientes = new();
@@ -33,13 +39,30 @@ internal sealed class ServidorWebSocket : IDisposable
     /// <summary>true se conseguiu escutar na rede toda; false se caiu para só este PC.</summary>
     public bool EscutandoNaRede { get; private set; }
 
-    public ServidorWebSocket(Pareamento pareamento, ModuloMidia midia, ModuloDeck deck)
+    public ServidorWebSocket(Pareamento pareamento, ModuloMidia midia,
+        ModuloDeck deck, ModuloObs streamer)
     {
         _pareamento = pareamento;
         _midia = midia;
         _deck = deck;
+        _streamer = streamer;
+        _ultimoEstadoStreamer = _streamer.EstadoModulo;
         _midia.EstadoMudou += estado =>
             Transmitir(new JsonObject { ["tipo"] = "midia.estado", ["dados"] = estado });
+        _streamer.EstadoMudou += estado =>
+        {
+            Transmitir(new JsonObject
+            {
+                ["tipo"] = "streamer.estado",
+                ["dados"] = estado,
+            });
+            var estadoModulo = estado["estado"]?.GetValue<string>() ?? "";
+            if (estadoModulo != _ultimoEstadoStreamer)
+            {
+                _ultimoEstadoStreamer = estadoModulo;
+                Transmitir(MensagemNucleo());
+            }
+        };
         _pareamento.AparelhoRevogado += token =>
         {
             lock (_cadeadoClientes)
@@ -313,6 +336,24 @@ internal sealed class ServidorWebSocket : IDisposable
                 await ResponderAsync(cliente, id, ok: erro is null, erro: erro);
                 break;
             }
+            case "streamer.cena":
+            {
+                var erro = await _streamer.TrocarCenaAsync(dados);
+                await ResponderAsync(cliente, id, ok: erro is null, erro: erro);
+                break;
+            }
+            case "streamer.audio":
+            {
+                var erro = await _streamer.AjustarAudioAsync(dados);
+                await ResponderAsync(cliente, id, ok: erro is null, erro: erro);
+                break;
+            }
+            case "streamer.transmissao":
+            {
+                var erro = await _streamer.TransmissaoAsync(dados);
+                await ResponderAsync(cliente, id, ok: erro is null, erro: erro);
+                break;
+            }
             case "nucleo.estado":
                 await cliente.EnviarAsync(MensagemNucleo());
                 break;
@@ -328,6 +369,13 @@ internal sealed class ServidorWebSocket : IDisposable
                 {
                     ["tipo"] = "deck.estado",
                     ["dados"] = _deck.Estado(),
+                });
+                break;
+            case "streamer.estado":
+                await cliente.EnviarAsync(new JsonObject
+                {
+                    ["tipo"] = "streamer.estado",
+                    ["dados"] = _streamer.EstadoAtual(),
                 });
                 break;
             default:
@@ -352,7 +400,7 @@ internal sealed class ServidorWebSocket : IDisposable
             ["agente"] = Configuracao.VersaoAgente,
             ["pc"] = Configuracao.NomeDoPc,
             ["pareado"] = cliente.Token is not null,
-            ["modulos"] = new JsonArray { "nucleo", "midia", "deck" },
+            ["modulos"] = new JsonArray { "nucleo", "midia", "deck", "streamer" },
         });
 
         if (protocoloApp != Configuracao.VersaoProtocolo)
@@ -364,7 +412,7 @@ internal sealed class ServidorWebSocket : IDisposable
             await EnviarRetratoInicialAsync(cliente);
     }
 
-    /// <summary>Logo após parear/conectar: nucleo + midia + deck de uma vez.</summary>
+    /// <summary>Logo após parear/conectar: nucleo + midia + deck + streamer.</summary>
     private async Task EnviarRetratoInicialAsync(Cliente cliente)
     {
         await cliente.EnviarAsync(MensagemNucleo());
@@ -377,6 +425,11 @@ internal sealed class ServidorWebSocket : IDisposable
         {
             ["tipo"] = "deck.estado",
             ["dados"] = _deck.Estado(),
+        });
+        await cliente.EnviarAsync(new JsonObject
+        {
+            ["tipo"] = "streamer.estado",
+            ["dados"] = _streamer.EstadoAtual(),
         });
     }
 
@@ -391,6 +444,8 @@ internal sealed class ServidorWebSocket : IDisposable
             {
                 ["midia"] = "ok",
                 ["deck"] = "ok",
+                // Conforme a conexão com o OBS: ok/fechado/erro.
+                ["streamer"] = _streamer.EstadoModulo,
             },
         },
     };

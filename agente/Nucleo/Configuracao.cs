@@ -2,7 +2,8 @@ namespace Bastidor.Agente.Nucleo;
 
 /// <summary>
 /// Constantes e caminhos do agente. Tudo que é dado do usuário (tokens,
-/// grade do deck) mora em %AppData%\Bastidor, fora do repositório.
+/// grade do deck, senha do OBS) mora em %AppData%\Bastidor, fora do
+/// repositório.
 /// </summary>
 internal static class Configuracao
 {
@@ -36,6 +37,9 @@ internal static class Configuracao
 
     /// <summary>Arquivo com a grade de atalhos do deck, editável pelo usuário.</summary>
     public static string ArquivoDoDeck => Path.Combine(PastaDeDados, "deck.json");
+
+    /// <summary>Arquivo com a senha do OBS ({"senha":"..."}), nunca vai pro GitHub.</summary>
+    public static string ArquivoDoObs => Path.Combine(PastaDeDados, "obs.json");
 
     /// <summary>Log simples do agente, para diagnosticar sem janela aberta.</summary>
     public static string ArquivoDeLog => Path.Combine(PastaDeDados, "agente.log");

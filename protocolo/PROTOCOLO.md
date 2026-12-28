@@ -51,7 +51,7 @@ Ao conectar, os dois lados se apresentam antes de qualquer outra coisa:
 { "tipo": "ola", "de": "app", "protocolo": 1, "app": "1.0.0",
   "aparelho": "Galaxy Tab", "token": "..." }
 { "tipo": "ola", "de": "agente", "protocolo": 1, "agente": "1.0.0",
-  "pc": "PC do Davi", "modulos": ["midia", "deck"] }
+  "pc": "PC do Davi", "modulos": ["midia", "deck", "streamer"] }
 ```
 
 - Se as versões de protocolo forem incompatíveis, quem percebe avisa o
@@ -89,8 +89,44 @@ Toda mensagem é um JSON com `tipo` no formato `modulo.acao`:
 - `deck.estado` — grade de atalhos configurada (nome, ícone, grupo).
 - `deck.acionar` — executar o atalho tocado (abrir programa ou tecla).
 
+### Parte 3: streamer (OBS)
+O agente conversa com o **obs-websocket v5** do OBS na porta 4455
+(autenticação SHA-256 quando houver senha; a senha fica em arquivo local
+do PC, fora do repositório) e traduz para o protocolo do Bastidor. O app
+nunca fala direto com o OBS.
+
+- `streamer.estado` — agente → app, no retrato inicial e quando muda; o
+  app também pode pedir mandando `{"tipo": "streamer.estado"}`.
+
+```json
+{ "tipo": "streamer.estado", "dados": {
+    "conectado": true, "estado": "ok",
+    "cenaAtual": "Gameplay", "cenas": ["Início", "Gameplay", "Fim"],
+    "aoVivo": false, "gravando": false,
+    "fontes": [ { "nome": "Microfone", "volume": 80, "mudo": false } ],
+    "erro": null } }
+```
+
+  - `estado`: `ok` (OBS conectado), `fechado` (OBS não está aberto ou o
+    servidor WebSocket dele está desligado) ou `erro` (ex.: senha errada),
+    com a explicação em `erro`, em português simples. Sem conexão,
+    `conectado` é falso e as listas vêm vazias — o resto do Bastidor
+    segue funcionando.
+  - `fontes`: só as fontes de áudio do OBS, volume 0–100 e mudo.
+- `streamer.cena` — comando, `dados {"cena": "Gameplay"}`: troca a cena
+  atual do OBS.
+- `streamer.audio` — comando, `dados {"fonte": "Microfone", "volume": 60}`
+  e/ou `{"fonte": "Microfone", "mudo": true}`: volume (0–100) e/ou mudo
+  de uma fonte.
+- `streamer.transmissao` — comando, `dados {"acao": "..."}` com `acao`
+  sendo `iniciar-live`, `parar-live`, `iniciar-gravacao` ou
+  `parar-gravacao`. Parar live/gravação pede confirmação no app antes
+  de enviar; o agente executa o que chegar.
+- Comando com OBS desconectado ou recusado pelo OBS volta como `resposta`
+  com `ok: false` e `erro` em português simples, sem derrubar a conexão.
+
 ### Partes seguintes (desenho quando chegar a vez)
-- `obs.*` (cenas, mixer), `feed.*` (Twitch/YouTube), `ets.*` (telemetria e
+- `feed.*` (Twitch/YouTube), `ets.*` (telemetria e
   botões), `standby.*` (fotos, clima, agenda), `voz.*` (push-to-talk).
   Cada um ganha sua seção aqui antes de virar código.
 

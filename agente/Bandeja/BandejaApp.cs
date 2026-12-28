@@ -3,6 +3,7 @@ using System.Drawing.Drawing2D;
 using Bastidor.Agente.Deck;
 using Bastidor.Agente.Midia;
 using Bastidor.Agente.Nucleo;
+using Bastidor.Agente.Streamer;
 
 namespace Bastidor.Agente.Bandeja;
 
@@ -16,15 +17,17 @@ internal sealed class BandejaApp : ApplicationContext
     private readonly Pareamento _pareamento = new();
     private readonly ModuloMidia _midia = new();
     private readonly ModuloDeck _deck = new();
+    private readonly ModuloObs _obs = new();
     private readonly ServidorWebSocket _servidor;
     private readonly DescobertaMdns _descoberta = new();
     private Form? _janelaPin;
+    private Form? _janelaSenhaObs;
     private ToolStripMenuItem? _itemLiberarRede;
     private bool _liberacaoEmAndamento;
 
     public BandejaApp()
     {
-        _servidor = new ServidorWebSocket(_pareamento, _midia, _deck);
+        _servidor = new ServidorWebSocket(_pareamento, _midia, _deck, _obs);
 
         _icone = new NotifyIcon
         {
@@ -118,6 +121,10 @@ internal sealed class BandejaApp : ApplicationContext
         };
 
         menu.Items.Add(new ToolStripSeparator());
+
+        var senhaObs = new ToolStripMenuItem("Senha do OBS…");
+        senhaObs.Click += (_, _) => MostrarSenhaObs();
+        menu.Items.Add(senhaObs);
 
         var pasta = new ToolStripMenuItem("Abrir pasta de configurações");
         pasta.Click += (_, _) => Process.Start(new ProcessStartInfo
@@ -347,6 +354,138 @@ internal sealed class BandejaApp : ApplicationContext
         janela.Activate();
     }
 
+    /// <summary>
+    /// Janela da senha do OBS (modo Streamer), no mesmo estilo escuro
+    /// com roxo das outras: campo mascarado, Salvar, Limpar senha e
+    /// Cancelar. Salvar/limpar grava em %AppData%\Bastidor\obs.json e
+    /// força o módulo a reconectar já com a senha nova.
+    /// </summary>
+    private void MostrarSenhaObs()
+    {
+        _janelaSenhaObs?.Close();
+
+        var janela = new Form
+        {
+            Text = "Bastidor — senha do OBS",
+            Size = new Size(460, 360),
+            StartPosition = FormStartPosition.CenterScreen,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            BackColor = Color.FromArgb(0x0D, 0x0A, 0x14),
+            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
+            TopMost = true,
+        };
+        var texto = new Label
+        {
+            Text =
+                "Se o OBS tiver senha no servidor WebSocket dele " +
+                "(no OBS: Ferramentas → Configurações do servidor " +
+                "WebSocket), informa a mesma senha aqui para o modo " +
+                "Streamer conectar.\n\n" +
+                "Sem senha no OBS? Deixa o campo vazio e salva, ou usa " +
+                "\"Limpar senha\". A senha fica só neste PC, em " +
+                "%AppData%\\Bastidor\\obs.json.",
+            Font = new Font("Segoe UI", 11),
+            Location = new Point(24, 24),
+            Size = new Size(412, 132),
+        };
+        var campo = new TextBox
+        {
+            Text = SenhaObs.Ler() ?? "",
+            Font = new Font("Segoe UI", 12),
+            Location = new Point(24, 168),
+            Size = new Size(412, 32),
+            UseSystemPasswordChar = true,
+            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
+            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+        var mostrar = new CheckBox
+        {
+            Text = "Mostrar senha",
+            Font = new Font("Segoe UI", 11),
+            Location = new Point(24, 210),
+            AutoSize = true,
+        };
+        mostrar.CheckedChanged += (_, _) =>
+            campo.UseSystemPasswordChar = !mostrar.Checked;
+
+        var salvar = new Button
+        {
+            Text = "Salvar",
+            Font = new Font("Segoe UI", 11, FontStyle.Bold),
+            Location = new Point(24, 258),
+            Size = new Size(130, 40),
+            BackColor = Color.FromArgb(0x8B, 0x5C, 0xF6),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+        };
+        var limpar = new Button
+        {
+            Text = "Limpar senha",
+            Font = new Font("Segoe UI", 11),
+            Location = new Point(166, 258),
+            Size = new Size(150, 40),
+            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
+            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
+            FlatStyle = FlatStyle.Flat,
+        };
+        var cancelar = new Button
+        {
+            Text = "Cancelar",
+            Font = new Font("Segoe UI", 11),
+            Location = new Point(328, 258),
+            Size = new Size(108, 40),
+            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
+            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
+            FlatStyle = FlatStyle.Flat,
+        };
+
+        salvar.Click += (_, _) =>
+        {
+            // Campo vazio = sem senha: apaga o arquivo em vez de gravar "".
+            var gravou = campo.Text.Length == 0
+                ? SenhaObs.Limpar()
+                : SenhaObs.Salvar(campo.Text);
+            if (!gravou)
+            {
+                MessageBox.Show(
+                    "Não consegui gravar a senha do OBS neste PC.\n" +
+                    $"Detalhes no log: {Configuracao.ArquivoDeLog}",
+                    "Bastidor", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            _obs.ForcarReconexao();
+            _icone.ShowBalloonTip(4000, "Bastidor",
+                campo.Text.Length == 0
+                    ? "Senha do OBS apagada. Reconectando sem senha…"
+                    : "Senha do OBS salva. Reconectando com o OBS…",
+                ToolTipIcon.Info);
+            janela.Close();
+        };
+        limpar.Click += (_, _) =>
+        {
+            SenhaObs.Limpar();
+            _obs.ForcarReconexao();
+            _icone.ShowBalloonTip(4000, "Bastidor",
+                "Senha do OBS apagada. Reconectando sem senha…",
+                ToolTipIcon.Info);
+            janela.Close();
+        };
+        cancelar.Click += (_, _) => janela.Close();
+
+        janela.AcceptButton = salvar;
+        janela.CancelButton = cancelar;
+        janela.Controls.AddRange(new Control[]
+            { texto, campo, mostrar, salvar, limpar, cancelar });
+        _janelaSenhaObs = janela;
+        janela.Show();
+        janela.Activate();
+        campo.Focus();
+        campo.SelectAll();
+    }
+
     private static List<string> EnderecosLocais()
     {
         // Só endereços da rede de casa: mostrar o IP de uma VPN aqui
@@ -392,10 +531,12 @@ internal sealed class BandejaApp : ApplicationContext
     private void Sair()
     {
         _janelaPin?.Close();
+        _janelaSenhaObs?.Close();
         _icone.Visible = false;
         _icone.Dispose();
         _descoberta.Dispose();
         _servidor.Dispose();
+        _obs.Dispose();
         _midia.Dispose();
         ExitThread();
     }
