@@ -22,8 +22,12 @@ Contrato com o agente: `../protocolo/PROTOCOLO.md`.
    **Gaming** (telemetria do ETS2, de `gaming.estado`, e o kit
    completo de 55 botões do caminhão em 6 seções, de
    `gaming.botao`, incluindo o giro de chave elétrica → espera →
-   motor; segurar um botão organiza a grade — ocultar/exibir e
-   reordenar dentro da seção — guardado neste aparelho).
+   motor; buzina, buzina a ar, sinal de luz e freio do reboque são
+   de segurar — ficam apertados enquanto o dedo estiver no botão;
+   o botão Editar organiza a grade — ocultar/exibir e reordenar
+   dentro da seção — guardado neste aparelho; os selos de estado
+   no celular são uma fileira discreta de altura fixa, e no tablet
+   os selos espaçados de sempre).
 
 Tela sempre ligada, reconexão automática com espera crescente e trava de
 rede local: o app só conecta em endereços privados/link-local.

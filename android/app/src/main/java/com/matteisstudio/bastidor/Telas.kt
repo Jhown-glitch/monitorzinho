@@ -2,10 +2,10 @@ package com.matteisstudio.bastidor
 
 import android.graphics.BitmapFactory
 import android.util.Base64
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.FlashOn
@@ -91,6 +93,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
@@ -98,6 +101,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,7 +111,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -316,6 +322,8 @@ fun TelaPrincipal(
     aoPedirEstadoGaming: (Boolean) -> Unit,
     /** Aperta um botão do caminhão, pelo id do protocolo. */
     aoBotaoGaming: (String) -> Unit,
+    /** Botão de segurar: id + dedo apertado (true) ou solto (false). */
+    aoBotaoGamingSegurar: (String, Boolean) -> Unit,
     /** Guarda a nova ordem/ocultos dos botões do Gaming no aparelho. */
     aoSalvarOrganizacaoGaming: (List<String>, Set<String>) -> Unit,
     aoTrocarPc: () -> Unit,
@@ -409,6 +417,7 @@ fun TelaPrincipal(
                     ocultosSalvos = botoesGamingOcultos,
                     aoPedirEstado = { aoPedirEstadoGaming(true) },
                     aoBotao = aoBotaoGaming,
+                    aoBotaoSegurar = aoBotaoGamingSegurar,
                     aoSalvarOrganizacao = aoSalvarOrganizacaoGaming
                 )
             }
@@ -896,12 +905,18 @@ private fun AbaStreamer(
     }
 }
 
-/** Um botão do caminhão: id do protocolo, rótulo, ícone e seção da grade. */
+/**
+ * Um botão do caminhão: id do protocolo, rótulo, ícone e seção da
+ * grade. [segurar] marca os que ficam apertados enquanto o dedo
+ * estiver no botão (buzinas, sinal de luz, freio do reboque); o
+ * resto é toque.
+ */
 private data class BotaoGamingInfo(
     val id: String,
     val rotulo: String,
     val icone: ImageVector,
-    val secao: String
+    val secao: String,
+    val segurar: Boolean = false
 )
 
 /** Seções da grade do Gaming, na ordem em que aparecem na aba. */
@@ -939,7 +954,7 @@ private val BOTOES_GAMING_PADRAO = listOf(
     BotaoGamingInfo("luzFarolDireto", "Farol direto", Icons.Filled.Lightbulb, "Luzes e setas"),
     BotaoGamingInfo("luzCabine", "Luz da cabine", Icons.Filled.Lightbulb, "Luzes e setas"),
     BotaoGamingInfo("giroflex", "Giroflex", Icons.Filled.Warning, "Luzes e setas"),
-    BotaoGamingInfo("sinalLuz", "Sinal de luz", Icons.Filled.FlashOn, "Luzes e setas"),
+    BotaoGamingInfo("sinalLuz", "Sinal de luz", Icons.Filled.FlashOn, "Luzes e setas", segurar = true),
     // Freios
     BotaoGamingInfo("freioMotor", "Freio motor", Icons.Filled.Speed, "Freios"),
     BotaoGamingInfo("freioMotorMais", "Freio motor +", Icons.Filled.Add, "Freios"),
@@ -947,7 +962,7 @@ private val BOTOES_GAMING_PADRAO = listOf(
     BotaoGamingInfo("retarderMais", "Retarder +", Icons.Filled.Add, "Freios"),
     BotaoGamingInfo("retarderMenos", "Retarder −", Icons.Filled.Remove, "Freios"),
     BotaoGamingInfo("retarderAutomatico", "Retarder automático", Icons.Filled.Speed, "Freios"),
-    BotaoGamingInfo("freioReboque", "Freio do reboque", Icons.Filled.Speed, "Freios"),
+    BotaoGamingInfo("freioReboque", "Freio do reboque", Icons.Filled.Speed, "Freios", segurar = true),
     BotaoGamingInfo("freioEstacionamento", "Freio de mão", Icons.Filled.LocalParking, "Freios"),
     // Suspensão e eixos
     BotaoGamingInfo("eixoElevavel", "Eixo elevável", Icons.Filled.Height, "Suspensão e eixos"),
@@ -971,8 +986,8 @@ private val BOTOES_GAMING_PADRAO = listOf(
     BotaoGamingInfo("cruzeiroAdaptativo", "Cruzeiro adaptativo", Icons.Filled.Navigation, "Cruzeiro"),
     BotaoGamingInfo("assistenteFaixa", "Assistente de faixa", Icons.Filled.Navigation, "Cruzeiro"),
     // Cabine
-    BotaoGamingInfo("buzina", "Buzina", Icons.Filled.VolumeUp, "Cabine"),
-    BotaoGamingInfo("buzinaAr", "Buzina a ar", Icons.Filled.Campaign, "Cabine"),
+    BotaoGamingInfo("buzina", "Buzina", Icons.Filled.VolumeUp, "Cabine", segurar = true),
+    BotaoGamingInfo("buzinaAr", "Buzina a ar", Icons.Filled.Campaign, "Cabine", segurar = true),
     BotaoGamingInfo("engatar", "Engatar", Icons.Filled.Link, "Cabine"),
     BotaoGamingInfo("limpador", "Limpador", Icons.Filled.Opacity, "Cabine"),
     BotaoGamingInfo("limpadorAtras", "Limpador atrás", Icons.Filled.Undo, "Cabine"),
@@ -1028,13 +1043,15 @@ private fun botaoGamingAtivo(id: String, gaming: EstadoGaming): Boolean =
  *
  * Sem telemetria, mostra a ajuda para instalar o plugin no jogo.
  * Com telemetria, mostra velocidade/marcha/RPM/combustível/dano,
- * selos do que está ligado e a grade. Segurar um botão (ou tocar em
- * "Organizar") entra no modo de edição: setas movem o botão na
- * grade e o olho oculta/exibe; ordem e ocultos ficam guardados
- * neste aparelho. Arrastar em grade sem dependência nova é frágil,
- * por isso a edição é por setas, que é o viável e confiável.
+ * selos do que está ligado e a grade. Buzina, buzina a ar, sinal
+ * de luz e freio do reboque são de segurar: ficam apertados
+ * enquanto o dedo estiver no botão. Organizar a grade é pelo
+ * botão "Editar" (segurar não edita mais, para não brigar com os
+ * botões de segurar): setas movem o botão na grade e o olho
+ * oculta/exibe; ordem e ocultos ficam guardados neste aparelho.
+ * Arrastar em grade sem dependência nova é frágil, por isso a
+ * edição é por setas, que é o viável e confiável.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AbaGaming(
     gaming: EstadoGaming,
@@ -1042,6 +1059,7 @@ private fun AbaGaming(
     ocultosSalvos: Set<String>,
     aoPedirEstado: () -> Unit,
     aoBotao: (String) -> Unit,
+    aoBotaoSegurar: (String, Boolean) -> Unit,
     aoSalvarOrganizacao: (List<String>, Set<String>) -> Unit
 ) {
     // Organização local da grade, nascida do que está guardado no
@@ -1054,6 +1072,22 @@ private fun AbaGaming(
         )
     }
     val vibracao = LocalHapticFeedback.current
+    // Botões de segurar com o dedo em cima agora (destaque na grade).
+    var segurando by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Tela de tablet (a partir de ~600dp de largura) ganha os selos
+    // espaçados de sempre; no celular eles são uma fileira discreta
+    // de altura fixa, que nunca empurra o layout ao acender/apagar.
+    val telaGrande = LocalConfiguration.current.screenWidthDp >= 600
+
+    // Saiu da aba/app com o dedo num botão de segurar: solta tudo.
+    // (Se a conexão cair, o agente também solta sozinho.)
+    val segurandoAtual by rememberUpdatedState(segurando)
+    val aoBotaoSegurarAtual by rememberUpdatedState(aoBotaoSegurar)
+    DisposableEffect(Unit) {
+        onDispose {
+            segurandoAtual.forEach { aoBotaoSegurarAtual(it, false) }
+        }
+    }
 
     fun salvar(novaOrdem: List<BotaoGamingInfo>, novosOcultos: Set<String>) {
         ordem = novaOrdem
@@ -1167,14 +1201,38 @@ private fun AbaGaming(
             2 -> selos += "FAROL BAIXO" to Color(0xFF5E35B1)
             3 -> selos += "FAROL ALTO" to Color(0xFF5E35B1)
         }
-        if (selos.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
-            selos.chunked(2).forEach { linha ->
+        if (telaGrande) {
+            // Tablet: selos espaçados, como sempre foi.
+            if (selos.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                selos.chunked(2).forEach { linha ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    ) {
+                        linha.forEach { (texto, cor) -> SeloEstado(texto, cor) }
+                    }
+                }
+            }
+        } else {
+            // Celular: fileira discreta de altura FIXA, sempre
+            // presente — selo acendendo (seta!) ou apagando nunca
+            // move o resto da tela. Se não couber, rola de lado.
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(30.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(bottom = 10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
                 ) {
-                    linha.forEach { (texto, cor) -> SeloEstado(texto, cor) }
+                    selos.forEach { (texto, cor) ->
+                        SeloEstado(texto, cor, compacto = true)
+                    }
                 }
             }
         }
@@ -1340,8 +1398,12 @@ private fun AbaGaming(
                     Text("Concluir")
                 }
             } else {
-                TextButton(onClick = { editando = true }) {
-                    Text("Organizar")
+                // Botão de editar visível: segurar não edita mais,
+                // porque segurar agora é buzina/freio do reboque.
+                OutlinedButton(onClick = { editando = true }) {
+                    Icon(Icons.Filled.Edit, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("Editar")
                 }
             }
         }
@@ -1350,7 +1412,9 @@ private fun AbaGaming(
                 "Setas movem o botão na grade; o olho oculta ou exibe. " +
                     "Fica guardado neste aparelho."
             else
-                "Toque para apertar no jogo. Segure um botão para organizar a grade.",
+                "Toque para apertar no jogo. Buzina, sinal de luz e freio " +
+                    "do reboque ficam apertados enquanto você segurar. " +
+                    "Para organizar a grade, toque em Editar.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp
         )
@@ -1362,7 +1426,7 @@ private fun AbaGaming(
         else ordem.filter { it.id !in ocultos }
         if (visiveis.isEmpty()) {
             Text(
-                "Todos os botões estão ocultos. Toque em Organizar para exibir os que você usa.",
+                "Todos os botões estão ocultos. Toque em Editar para exibir os que você usa.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
@@ -1385,7 +1449,8 @@ private fun AbaGaming(
                 ) {
                     linha.forEach { botao ->
                         val indice = ordem.indexOfFirst { it.id == botao.id }
-                        val ativo = botaoGamingAtivo(botao.id, gaming)
+                        val ativo = botaoGamingAtivo(botao.id, gaming) ||
+                            botao.id in segurando
                         val oculto = botao.id in ocultos
                         Card(
                             colors = CardDefaults.cardColors(
@@ -1402,18 +1467,36 @@ private fun AbaGaming(
                                 // as setas e o olho embaixo do rótulo.
                                 .aspectRatio(if (editando) 0.8f else 1.05f)
                                 .alpha(if (editando && oculto) 0.35f else 1f)
-                                .combinedClickable(
-                                    onClick = {
-                                        // Editando, tocar não aperta o
-                                        // botão no jogo.
-                                        if (!editando) aoBotao(botao.id)
-                                    },
-                                    onLongClick = {
-                                        if (!editando) {
-                                            vibracao.performHapticFeedback(
-                                                HapticFeedbackType.LongPress
+                                .then(
+                                    if (botao.segurar && !editando) {
+                                        // Botão de segurar: abaixa ao
+                                        // encostar o dedo e solta ao
+                                        // tirar (ou ao cancelar o
+                                        // gesto) — sem editar-ao-segurar
+                                        // para brigar com isso.
+                                        Modifier.pointerInput(botao.id) {
+                                            detectTapGestures(
+                                                onPress = {
+                                                    vibracao.performHapticFeedback(
+                                                        HapticFeedbackType.LongPress
+                                                    )
+                                                    segurando = segurando + botao.id
+                                                    aoBotaoSegurar(botao.id, true)
+                                                    try {
+                                                        tryAwaitRelease()
+                                                    } finally {
+                                                        segurando =
+                                                            segurando - botao.id
+                                                        aoBotaoSegurar(botao.id, false)
+                                                    }
+                                                }
                                             )
-                                            editando = true
+                                        }
+                                    } else {
+                                        Modifier.clickable {
+                                            // Editando, tocar não aperta
+                                            // o botão no jogo.
+                                            if (!editando) aoBotao(botao.id)
                                         }
                                     }
                                 )
@@ -1614,28 +1697,35 @@ private fun AjudaObs(streamer: EstadoStreamer, aoPedirEstado: () -> Unit) {
     }
 }
 
-/** Selo colorido de estado (AO VIVO, GRAVANDO). */
+/**
+ * Selo colorido de estado (AO VIVO, GRAVANDO, selos do Gaming).
+ * [compacto] é a versão discreta da fileira do celular.
+ */
 @Composable
-private fun SeloEstado(texto: String, corFundo: Color) {
+private fun SeloEstado(texto: String, corFundo: Color, compacto: Boolean = false) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(corFundo)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(
+                horizontal = if (compacto) 8.dp else 12.dp,
+                vertical = if (compacto) 3.dp else 6.dp
+            )
     ) {
         Icon(
             Icons.Filled.FiberManualRecord,
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.size(10.dp)
+            modifier = Modifier.size(if (compacto) 8.dp else 10.dp)
         )
-        Spacer(Modifier.size(6.dp))
+        Spacer(Modifier.size(if (compacto) 4.dp else 6.dp))
         Text(
             text = texto,
             color = Color.White,
             fontWeight = FontWeight.Bold,
-            fontSize = 13.sp
+            fontSize = if (compacto) 11.sp else 13.sp,
+            maxLines = 1
         )
     }
 }

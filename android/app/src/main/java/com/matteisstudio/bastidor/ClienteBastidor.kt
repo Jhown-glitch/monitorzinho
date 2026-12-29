@@ -46,7 +46,7 @@ class ClienteBastidor {
     var ouvinte: Ouvinte? = null
 
     /** Versão instalada, para o "ola"; a tela preenche ao abrir. */
-    var versaoApp: String = "0.3.1"
+    var versaoApp: String = "0.3.2"
 
     private val principal = Handler(Looper.getMainLooper())
     private val http = OkHttpClient.Builder()
@@ -208,6 +208,24 @@ class ClienteBastidor {
     fun botaoGaming(botao: String) {
         if (botao !in BOTOES_GAMING) return
         enviarComando("gaming.botao", JSONObject().put("botao", botao))
+    }
+
+    /**
+     * Botão de segurar do caminhão (buzina, buzina a ar, sinal de
+     * luz, freio do reboque): [apertado] true manda `acao: apertar`
+     * e a tecla fica abaixada no PC enquanto o dedo estiver no
+     * botão; false manda `acao: soltar`. Se a conexão cair no meio,
+     * o agente solta sozinho ao perceber a desconexão — e também
+     * solta se o jogo perder o foco ou após um teto de tempo.
+     */
+    fun botaoGamingSegurar(botao: String, apertado: Boolean) {
+        if (botao !in BOTOES_GAMING_SEGURAR) return
+        enviarComando(
+            "gaming.botao",
+            JSONObject()
+                .put("botao", botao)
+                .put("acao", if (apertado) "apertar" else "soltar")
+        )
     }
 
     private fun enviarComando(tipo: String, dados: JSONObject) {
@@ -545,6 +563,11 @@ class ClienteBastidor {
             "limpador", "limpadorAtras", "janelaEsquerdaAbre", "janelaEsquerdaFecha",
             "janelaDireitaAbre", "janelaDireitaFecha", "persianaEsquerdaSobe", "persianaEsquerdaDesce",
             "persianaDireitaSobe", "persianaDireitaDesce", "portas"
+        )
+
+        /** Botões de segurar de `gaming.botao` (ação apertar/soltar). */
+        val BOTOES_GAMING_SEGURAR = setOf(
+            "buzina", "buzinaAr", "sinalLuz", "freioReboque"
         )
     }
 }

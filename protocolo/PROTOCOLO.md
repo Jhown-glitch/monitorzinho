@@ -178,7 +178,7 @@ com o jogo nem com o plugin. Módulo aditivo: entra no `ola` e no
   | Chave e motor | `eletrica` Q · `motor` E · `giroChave` (sequência, abaixo) |
   | Luzes e setas | `piscaEsquerdo` Alt+Q · `piscaDireito` Alt+W · `alerta` F · `farol` L · `luzAlta` K · `luzDesligada` Alt+1 · `luzPosicao` Alt+2 · `luzFarolDireto` Alt+3 · `luzCabine` Alt+L · `giroflex` O · `sinalLuz` J |
   | Freios | `freioMotor` B · `freioMotorMais` `[` · `freioMotorMenos` `]` · `retarderMais` `;` · `retarderMenos` `'` · `retarderAutomatico` Alt+R · `freioReboque` Alt+T · `freioEstacionamento` Espaço |
-  | Suspensão e eixos | `eixoElevavel` U · `eixoReboque` Z · `diferencial` V · `modoPotencia` `/` · `suspDianteiraSobe` Alt+U · `suspDianteiraDesce` Alt+J · `suspTraseiraSobe` Alt+I · `suspTraseiraDesce` `-` · `suspensaoReset` `=` · `suspReboqueSobe` Alt+O · `suspReboqueDesce` Alt+K · `deslizarEixoFrente` Alt+4 · `deslizarEixoTras` Alt+5 |
+  | Suspensão e eixos | `eixoElevavel` U · `eixoReboque` Z · `diferencial` V · `modoPotencia` `/` · `suspDianteiraSobe` Alt+U · `suspDianteiraDesce` Alt+J · `suspTraseiraSobe` Alt+I · `suspTraseiraDesce` `-` · `suspensaoReset` Alt+=` · `suspReboqueSobe` Alt+O · `suspReboqueDesce` Alt+K · `deslizarEixoFrente` Alt+4 · `deslizarEixoTras` Alt+5 |
   | Cruzeiro | `pilotoAutomatico` C · `cruzeiroMais` Alt+↑ · `cruzeiroMenos` Alt+↓ · `cruzeiroRetoma` Alt+C · `cruzeiroAdaptativo` Alt+A · `assistenteFaixa` Alt+S |
   | Cabine | `buzina` H · `buzinaAr` N · `engatar` T · `limpador` P · `limpadorAtras` Alt+P · `janelaEsquerdaAbre` `,` · `janelaEsquerdaFecha` `.` · `janelaDireitaAbre` Alt+6 · `janelaDireitaFecha` Alt+7 · `persianaEsquerdaSobe` Alt+8 · `persianaEsquerdaDesce` Alt+9 · `persianaDireitaSobe` Alt+0 · `persianaDireitaDesce` Alt+M · `portas` Alt+D |
 
@@ -187,6 +187,17 @@ com o jogo nem com o plugin. Módulo aditivo: entra no `ola` e no
     conferindo o foco do jogo de novo antes da segunda tecla (se o
     foco saiu na pausa, volta `ok: false` avisando que a elétrica
     ligou e o motor não). A resposta desse comando demora ~1 s.
+  - Quatro botões são **de segurar** — `buzina`, `buzinaAr`,
+    `sinalLuz` e `freioReboque`: com `dados {"botao": "buzina",
+    "acao": "apertar"}` a tecla abaixa e fica apertada enquanto o
+    dedo estiver no botão; `{"acao": "soltar"}` solta. Sem `acao`,
+    continua o toque de ~150 ms (app antigo não quebra). Nunca fica
+    tecla presa: o agente solta também se o app desconectar, se o
+    jogo perder o foco ou após um teto de 30 s segurando. `soltar`
+    não exige o jogo em foco; `apertar` em botão que não é de
+    segurar volta `ok: false`.
+  - `suspensaoReset` aperta **Alt+=**: o `=` sozinho no perfil do
+    Davi abre o modo foto (conflito visto no teste).
   - As setas mudaram de tecla em relação ao kit inicial: no perfil
     do Davi, `[`/`]` são freio motor +/− (não setas), por isso
     `piscaEsquerdo`/`piscaDireito` apertam Alt+Q/Alt+W. Em outro

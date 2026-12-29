@@ -86,6 +86,65 @@ internal static class Teclas
         }
     }
 
+    /// <summary>
+    /// Abaixa uma combinação (Alt opcional + tecla) e NÃO solta: é o
+    /// botão de segurar do Gaming (buzina, freio do reboque...), que
+    /// fica apertado enquanto o dedo estiver no celular. Quem chama
+    /// é responsável por soltar com SoltarCombinacaoComScanCode —
+    /// o ModuloEts2 garante a soltura (soltar no app, desconexão,
+    /// perda de foco do jogo ou teto de tempo).
+    /// </summary>
+    public static void PressionarCombinacaoComScanCode(
+        bool comAlt, byte tecla, bool estendida = false)
+    {
+        const byte alt = 0x12; // VK_MENU
+        const uint teclaEstendida = 0x0001;
+        if (comAlt)
+        {
+            keybd_event(alt, (byte)MapVirtualKey(alt, 0), 0, UIntPtr.Zero);
+            Thread.Sleep(30);
+        }
+        keybd_event(tecla, (byte)MapVirtualKey(tecla, 0),
+            estendida ? teclaEstendida : 0u, UIntPtr.Zero);
+    }
+
+    /// <summary>
+    /// Solta uma combinação abaixada por
+    /// PressionarCombinacaoComScanCode, na ordem inversa (tecla,
+    /// depois Alt). Soltar tecla que já está solta é inofensivo.
+    /// </summary>
+    public static void SoltarCombinacaoComScanCode(
+        bool comAlt, byte tecla, bool estendida = false)
+    {
+        const byte alt = 0x12; // VK_MENU
+        const uint teclaEstendida = 0x0001;
+        const uint soltar = 0x0002;
+        keybd_event(tecla, (byte)MapVirtualKey(tecla, 0),
+            (estendida ? teclaEstendida : 0u) | soltar, UIntPtr.Zero);
+        if (comAlt)
+            keybd_event(alt, (byte)MapVirtualKey(alt, 0), soltar, UIntPtr.Zero);
+    }
+
+    /// <summary>
+    /// Solta só o Alt, sem mexer na tecla segurada junto dele. Serve
+    /// para um toque comum não virar Alt+tecla enquanto o freio do
+    /// reboque (Alt+T) está segurado.
+    /// </summary>
+    public static void SoltarAlt()
+    {
+        const byte alt = 0x12; // VK_MENU
+        const uint soltar = 0x0002;
+        keybd_event(alt, (byte)MapVirtualKey(alt, 0), soltar, UIntPtr.Zero);
+    }
+
+    /// <summary>Reaperta só o Alt (par do SoltarAlt).</summary>
+    public static void PressionarAlt()
+    {
+        const byte alt = 0x12; // VK_MENU
+        keybd_event(alt, (byte)MapVirtualKey(alt, 0), 0, UIntPtr.Zero);
+        Thread.Sleep(30);
+    }
+
     /// <summary>Aperta a mesma tecla várias vezes (volume, por exemplo).</summary>
     public static void ApertarVezes(byte tecla, int vezes)
     {

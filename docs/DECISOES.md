@@ -68,6 +68,20 @@ aqui no mesmo commit em que passa a valer.
   Alt+Q/Alt+W. E entrou o **giro de chave**: botão que simula o giro
   que o Davi fazia na mão (elétrica Q, espera ~800 ms, motor E),
   ao lado dos botões só-elétrica e só-motor. Versão 0.3.1.
+- **2026-12-28 — Modo Gaming: ajustes do primeiro teste (0.3.2).**
+  O Davi testou o kit no caminhão e pediu três ajustes:
+  (1) `suspensaoReset` passa a apertar **Alt+=** — o `=` sozinho no
+  perfil dele abre o modo foto; (2) **buzina, buzina a ar, sinal de
+  luz e freio do reboque viram botões de segurar** (`gaming.botao`
+  ganha `acao: apertar|soltar`; a tecla fica abaixada enquanto o
+  dedo estiver no botão, e o agente solta também na desconexão do
+  app, na perda de foco do jogo ou após teto de 30 s — nunca tecla
+  presa), e o editar-ao-segurar sai: organizar a grade passa a ser
+  pelo botão visível **Editar/Concluir**; (3) os **selos de estado**
+  (motor, freio de mão, setas, luzes) no celular viram fileira
+  discreta de altura fixa, que nunca move o layout ao acender ou
+  apagar; em tela maior (tablet, a partir de ~600dp) ficam os selos
+  espaçados de sempre.
 
 ## Como publicar uma versão nova
 

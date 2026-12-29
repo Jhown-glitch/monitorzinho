@@ -63,6 +63,12 @@ namespace Bastidor.Agente.Gaming;
 /// estiver em foco no PC — fora de foco, nada é apertado e o erro
 /// volta em português. A tabela completa id → tecla está no
 /// dicionário Botoes abaixo e no protocolo (Parte 4).
+/// Quatro botões são de segurar (buzina, buzina a ar, sinal de luz
+/// e freio do reboque): com dados {"acao": "apertar"} a tecla fica
+/// abaixada enquanto o dedo estiver no celular, e {"acao":
+/// "soltar"} solta. Nunca fica tecla presa: o agente solta também
+/// se o app desconectar, se o jogo perder o foco ou após um teto
+/// de tempo segurando (ver VerificarSegurados).
 /// Exceção: "giroChave" não é tecla única — simula o giro de chave
 /// que o Davi fazia na mão: aperta a elétrica (Q), espera ~800 ms
 /// com o painel acendendo e aperta o motor (E), conferindo o foco
@@ -150,7 +156,9 @@ internal sealed class ModuloEts2 : IDisposable
         ["suspDianteiraDesce"] = new(0x4A, ComAlt: true), // Alt+J
         ["suspTraseiraSobe"] = new(0x49, ComAlt: true),   // Alt+I
         ["suspTraseiraDesce"] = new(0xBD),     // -  (VK_OEM_MINUS)
-        ["suspensaoReset"] = new(0xBB),        // =  (VK_OEM_PLUS)
+        // Alt+=: o "=" sozinho no perfil do Davi abre o modo foto
+        // (conflito visto no teste de 2026-12-28).
+        ["suspensaoReset"] = new(0xBB, ComAlt: true), // Alt+= (VK_OEM_PLUS)
         ["suspReboqueSobe"] = new(0x4F, ComAlt: true),    // Alt+O
         ["suspReboqueDesce"] = new(0x4B, ComAlt: true),   // Alt+K
         ["deslizarEixoFrente"] = new(0x34, ComAlt: true), // Alt+4
@@ -181,6 +189,24 @@ internal sealed class ModuloEts2 : IDisposable
 
     /// <summary>Id do botão especial do giro de chave (sequência Q → E).</summary>
     private const string BotaoGiroChave = "giroChave";
+
+    /// <summary>
+    /// Botões de segurar: ficam apertados enquanto o dedo estiver
+    /// no celular (buzinas, sinal de luz e freio do reboque fazem
+    /// sentido assim; o resto é toque).
+    /// </summary>
+    private static readonly HashSet<string> BotoesDeSegurar = new()
+    {
+        "buzina", "buzinaAr", "sinalLuz", "freioReboque",
+    };
+
+    /// <summary>
+    /// Teto de tempo de um botão segurado: passado isso sem o
+    /// "soltar" do app, o agente solta sozinho. É a rede de
+    /// segurança final contra tecla presa (app travado, Wi-Fi caído
+    /// sem fechar a conexão etc.).
+    /// </summary>
+    private static readonly TimeSpan TetoSegurando = TimeSpan.FromSeconds(30);
 
     /// <summary>Pausa entre a elétrica e o motor no giro de chave.</summary>
     private const int EsperaGiroChaveMs = 800;
@@ -227,6 +253,14 @@ internal sealed class ModuloEts2 : IDisposable
     private DateTime? _avisoDesde;
     private string _ultimaAssinatura = "";
     private readonly object _cadeadoAviso = new();
+
+    // Botões de segurar atualmente abaixados: id do botão → quem
+    // está segurando (id da conexão do app) e até quando pode ficar.
+    // A tecla física só abaixa no primeiro dono e só solta quando o
+    // último solta — dois aparelhos segurando a mesma buzina não se
+    // atrapalham. Tudo sob _cadeadoSegurados.
+    private readonly object _cadeadoSegurados = new();
+    private readonly Dictionary<string, Dictionary<Guid, DateTime>> _segurados = new();
 
     /// <summary>Disparado quando o estado muda (dados prontos para o protocolo).</summary>
     public event Action<JsonObject>? EstadoMudou;
@@ -300,16 +334,40 @@ internal sealed class ModuloEts2 : IDisposable
     /// no PC. Fora de foco (ou com o jogo fechado) nenhuma tecla é
     /// apertada. O giro de chave segura a resposta por ~1 s (a pausa
     /// entre elétrica e motor); os demais botões respondem na hora.
+    ///
+    /// Botão de segurar (BotoesDeSegurar) aceita dados {"acao":
+    /// "apertar"} — abaixa a tecla e mantém, até chegar {"acao":
+    /// "soltar"} da mesma conexão (conexao identifica quem segura,
+    /// para a desconexão soltar tudo dela). Sem "acao", continua o
+    /// toque de sempre (~150 ms), então app antigo não quebra.
+    /// "soltar" nunca exige o jogo em foco: soltar é sempre seguro.
     /// </summary>
-    public string? AcionarBotao(JsonObject? dados)
+    public string? AcionarBotao(JsonObject? dados, Guid conexao)
     {
         var botao = dados?["botao"] is JsonValue valor
                     && valor.TryGetValue<string>(out var texto)
             ? texto
             : "";
+        var acao = dados?["acao"] is JsonValue valorAcao
+                   && valorAcao.TryGetValue<string>(out var textoAcao)
+            ? textoAcao
+            : "";
         var ehGiroChave = botao == BotaoGiroChave;
         if (!ehGiroChave && !Botoes.TryGetValue(botao, out _))
             return $"Botão desconhecido: \"{botao}\".";
+
+        if (acao == "soltar")
+        {
+            // Soltar vale para qualquer botão conhecido e nunca
+            // depende de foco: se estava segurado por esta conexão,
+            // solta; se não estava, é um "ok" sem efeito.
+            SoltarSegurado(botao, conexao);
+            return null;
+        }
+        if (acao == "apertar" && !BotoesDeSegurar.Contains(botao))
+            return $"O botão \"{botao}\" não é de segurar.";
+        if (acao is not ("" or "apertar"))
+            return $"Ação desconhecida: \"{acao}\".";
 
         if (!JogoEmFoco())
         {
@@ -320,6 +378,12 @@ internal sealed class ModuloEts2 : IDisposable
                 : "O ETS2 está fechado. Abre o jogo e tenta de novo.";
         }
 
+        // Se um botão de segurar com Alt está abaixado (freio do
+        // reboque, Alt+T), o Alt físico contaminaria este toque
+        // (viraria Alt+tecla no jogo). Solta só o Alt durante o
+        // toque e reaperta no fim, se o botão continua segurado.
+        var altSegurado = acao != "apertar" && AltSegurado();
+        if (altSegurado) Teclas.SoltarAlt();
         try
         {
             if (ehGiroChave)
@@ -342,6 +406,11 @@ internal sealed class ModuloEts2 : IDisposable
                 return null;
             }
             var tecla = Botoes[botao];
+            if (acao == "apertar")
+            {
+                ApertarSegurado(botao, tecla, conexao);
+                return null;
+            }
             Teclas.ApertarCombinacaoComScanCode(
                 tecla.ComAlt, tecla.Tecla, SegurarTeclaMs, tecla.Estendida);
             return null;
@@ -350,6 +419,115 @@ internal sealed class ModuloEts2 : IDisposable
         {
             Configuracao.RegistrarLog($"erro apertando botão '{botao}' do ETS2: {ex.Message}");
             return "Não consegui apertar a tecla no PC. Tenta de novo.";
+        }
+        finally
+        {
+            if (altSegurado && AltSegurado()) Teclas.PressionarAlt();
+        }
+    }
+
+    /// <summary>true se algum botão segurado agora usa Alt (freio do reboque).</summary>
+    private bool AltSegurado()
+    {
+        lock (_cadeadoSegurados)
+            return _segurados.Keys.Any(id => Botoes[id].ComAlt);
+    }
+
+    /// <summary>
+    /// Abaixa a tecla de um botão de segurar para esta conexão e
+    /// arma o teto de tempo. Se outro aparelho já segura o mesmo
+    /// botão, a tecla já está abaixada: só registra o novo dono.
+    /// </summary>
+    private void ApertarSegurado(string botao, BotaoTecla tecla, Guid conexao)
+    {
+        lock (_cadeadoSegurados)
+        {
+            if (!_segurados.TryGetValue(botao, out var donos))
+            {
+                donos = new Dictionary<Guid, DateTime>();
+                _segurados[botao] = donos;
+            }
+            var primeiroDono = donos.Count == 0;
+            donos[conexao] = DateTime.Now + TetoSegurando;
+            if (primeiroDono)
+                Teclas.PressionarCombinacaoComScanCode(
+                    tecla.ComAlt, tecla.Tecla, tecla.Estendida);
+        }
+    }
+
+    /// <summary>
+    /// Solta um botão segurado por esta conexão; a tecla física só
+    /// sobe quando o último dono solta. Sem dono, não faz nada.
+    /// </summary>
+    private void SoltarSegurado(string botao, Guid conexao)
+    {
+        lock (_cadeadoSegurados)
+        {
+            if (!_segurados.TryGetValue(botao, out var donos)) return;
+            if (!donos.Remove(conexao)) return;
+            if (donos.Count > 0) return;
+            _segurados.Remove(botao);
+            var tecla = Botoes[botao];
+            Teclas.SoltarCombinacaoComScanCode(
+                tecla.ComAlt, tecla.Tecla, tecla.Estendida);
+        }
+    }
+
+    /// <summary>
+    /// Solta tudo que uma conexão estava segurando. Chamado pelo
+    /// servidor quando o app desconecta (fechou, Wi-Fi caiu, token
+    /// revogado): dedo que sumiu nunca deixa tecla presa.
+    /// </summary>
+    public void SoltarSeguradosDaConexao(Guid conexao)
+    {
+        List<string> botoes;
+        lock (_cadeadoSegurados)
+            botoes = _segurados
+                .Where(par => par.Value.ContainsKey(conexao))
+                .Select(par => par.Key)
+                .ToList();
+        foreach (var botao in botoes) SoltarSegurado(botao, conexao);
+    }
+
+    /// <summary>
+    /// Vigia dos segurados, chamado a cada leitura da telemetria:
+    /// solta quem passou do teto de tempo e, se o jogo perdeu o
+    /// foco, solta tudo (tecla segurada fora do jogo só atrapalha).
+    /// </summary>
+    private void VerificarSegurados()
+    {
+        List<(string Botao, Guid Conexao)> vencidos;
+        bool temSegurado;
+        lock (_cadeadoSegurados)
+        {
+            temSegurado = _segurados.Count > 0;
+            var agora = DateTime.Now;
+            vencidos = _segurados
+                .SelectMany(par => par.Value
+                    .Where(dono => dono.Value <= agora)
+                    .Select(dono => (par.Key, dono.Key)))
+                .ToList();
+        }
+        if (!temSegurado) return;
+        if (!JogoEmFoco())
+        {
+            List<(string, Guid)> todos;
+            lock (_cadeadoSegurados)
+                todos = _segurados
+                    .SelectMany(par => par.Value.Keys
+                        .Select(conexao => (par.Key, conexao)))
+                    .ToList();
+            foreach (var (botao, conexao) in todos)
+                SoltarSegurado(botao, conexao);
+            Configuracao.RegistrarLog(
+                "ETS2 saiu de foco: botões segurados foram soltos");
+            return;
+        }
+        foreach (var (botao, conexao) in vencidos)
+        {
+            SoltarSegurado(botao, conexao);
+            Configuracao.RegistrarLog(
+                $"botão '{botao}' segurado por tempo demais: solto pelo teto");
         }
     }
 
@@ -425,6 +603,9 @@ internal sealed class ModuloEts2 : IDisposable
     /// </summary>
     private TimeSpan LerAgora()
     {
+        // Vigia dos botões segurados roda junto da leitura (250 ms
+        // com o jogo aberto): foco perdido ou teto vencido solta.
+        VerificarSegurados();
         lock (_cadeado) _ultimaLeitura = DateTime.Now;
 
         var bytes = LerMemoriaDoPlugin(out var falhaDeLeitura);
@@ -704,7 +885,18 @@ internal sealed class ModuloEts2 : IDisposable
     public void Dispose()
     {
         // Cancela o laço de leitura; o encerramento do agente não
-        // espera a próxima leitura.
+        // espera a próxima leitura. E solta qualquer tecla segurada:
+        // agente fechando nunca deixa tecla presa no Windows.
         _cancelar.Cancel();
+        lock (_cadeadoSegurados)
+        {
+            foreach (var (botao, _) in _segurados)
+            {
+                var tecla = Botoes[botao];
+                Teclas.SoltarCombinacaoComScanCode(
+                    tecla.ComAlt, tecla.Tecla, tecla.Estendida);
+            }
+            _segurados.Clear();
+        }
     }
 }

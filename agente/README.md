@@ -55,7 +55,10 @@ Dados locais (tokens, grade, senha do OBS, log) ficam em
   `../protocolo/PROTOCOLO.md`, Parte 4). Em outro perfil, o botão só
   funciona se a mesma tecla estiver atribuída ao mesmo controle.
   O botão **Giro de chave** é sequência: elétrica `Q`, espera
-  ~800 ms, motor `E`.
+  ~800 ms, motor `E`. Buzina, buzina a ar, sinal de luz e freio do
+  reboque são **de segurar** (tecla abaixada enquanto o dedo
+  estiver no botão; o agente solta na desconexão do app, na perda
+  de foco do jogo ou após 30 s).
 
 ## Compilar
 

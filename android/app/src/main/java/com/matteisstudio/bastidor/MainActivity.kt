@@ -208,6 +208,9 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
                                     cliente.pedirEstadoGaming(avisarSeFalhar)
                                 },
                                 aoBotaoGaming = { cliente.botaoGaming(it) },
+                                aoBotaoGamingSegurar = { botao, apertado ->
+                                    cliente.botaoGamingSegurar(botao, apertado)
+                                },
                                 aoSalvarOrganizacaoGaming = { ordem, ocultos ->
                                     // Guarda no aparelho e mantém a tela
                                     // em sincronia com o que foi salvo.

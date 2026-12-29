@@ -239,6 +239,10 @@ internal sealed class ServidorWebSocket : IDisposable
             if (cliente is not null)
             {
                 lock (_cadeadoClientes) _clientes.Remove(cliente);
+                // App que desconectou (fechou, Wi-Fi caiu, revogado)
+                // solta qualquer botão do Gaming que estava segurando:
+                // dedo que sumiu nunca deixa tecla presa no PC.
+                _gaming.SoltarSeguradosDaConexao(cliente.Id);
                 cliente.Dispose();
             }
         }
@@ -375,7 +379,9 @@ internal sealed class ServidorWebSocket : IDisposable
             }
             case "gaming.botao":
             {
-                var erro = _gaming.AcionarBotao(dados);
+                // O id da conexão diz quem segura um botão de
+                // segurar (buzina etc.), para a desconexão soltar.
+                var erro = _gaming.AcionarBotao(dados, cliente.Id);
                 await ResponderAsync(cliente, id, ok: erro is null, erro: erro);
                 break;
             }
@@ -539,6 +545,9 @@ internal sealed class ServidorWebSocket : IDisposable
     {
         private readonly WebSocket _socket;
         private readonly SemaphoreSlim _cadeadoEnvio = new(1, 1);
+
+        /// <summary>Identidade desta conexão (quem segura botão do Gaming).</summary>
+        public Guid Id { get; } = Guid.NewGuid();
 
         public string? Token { get; set; }
         public string NomeAparelho { get; set; } = "Aparelho";
