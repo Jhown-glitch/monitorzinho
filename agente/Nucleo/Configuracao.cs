@@ -61,6 +61,19 @@ internal static class Configuracao
     /// </summary>
     public static string ArquivoDoSpotify => Path.Combine(PastaDeDados, "spotify.json");
 
+    /// <summary>
+    /// Preferências da janela do agente (abrir ao iniciar, comportamento
+    /// do X e da atualização automática), editáveis na janela principal.
+    /// </summary>
+    public static string ArquivoDePreferencias =>
+        Path.Combine(PastaDeDados, "preferencias.json");
+
+    /// <summary>
+    /// Pasta do backup da versão anterior do agente, guardado antes de
+    /// cada atualização para poder voltar se a nova der problema.
+    /// </summary>
+    public static string PastaDeBackup => Path.Combine(PastaDeDados, "backup");
+
     /// <summary>Log simples do agente, para diagnosticar sem janela aberta.</summary>
     public static string ArquivoDeLog => Path.Combine(PastaDeDados, "agente.log");
 

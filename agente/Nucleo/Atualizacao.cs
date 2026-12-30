@@ -7,10 +7,13 @@ namespace Bastidor.Agente.Nucleo;
 /// <summary>
 /// Atualização automática do agente, do jeito combinado com o Davi:
 /// confere a release mais nova do repositório oficial ao abrir e a cada
-/// 6 horas (mais a verificação manual no menu), avisa na bandeja e só
-/// baixa/troca depois do clique dele — nunca escondido. O arquivo
-/// baixado só vale se o SHA-256 conferir com o SHA256SUMS.txt publicado
-/// na mesma release.
+/// 6 horas (mais a verificação manual no menu). O comportamento ao
+/// achar versão nova é escolha dele na janela do agente: avisar e
+/// esperar o clique (padrão) ou atualizar sozinho. O arquivo baixado
+/// só vale se o SHA-256 conferir com o SHA256SUMS.txt publicado na
+/// mesma release, e antes de trocar o executável atual é guardado como
+/// backup em %AppData%\Bastidor\backup, para voltar uma versão se a
+/// nova der problema (botão na janela do agente).
 /// </summary>
 internal static class Atualizacao
 {
@@ -168,9 +171,101 @@ internal static class Atualizacao
                 "Tenta atualizar de novo.");
         }
 
+        // Backup antes da troca: se a versão nova der problema, o botão
+        // "Restaurar versão anterior" da janela volta esta daqui.
+        GuardarBackupDaVersaoAtual();
+
         TrocarExecutavel(exeBaixado);
         Configuracao.RegistrarLog(
             $"atualização: versão {atualizacao.Versao} no lugar; relançando");
+    }
+
+    /// <summary>O backup guardado: qual versão é e quando foi guardado.</summary>
+    internal sealed record BackupGuardado(string Versao, DateTime GuardadoEm);
+
+    private static string ArquivoDoBackup =>
+        Path.Combine(Configuracao.PastaDeBackup, "Bastidor-anterior.exe");
+
+    private static string ArquivoDeInfoDoBackup =>
+        Path.Combine(Configuracao.PastaDeBackup, "backup.json");
+
+    /// <summary>
+    /// Copia o executável atual para %AppData%\Bastidor\backup antes de
+    /// atualizar. Guarda um backup só (o executável é grande): o novo
+    /// substitui o anterior. Se não conseguir guardar, a atualização
+    /// para aqui — trocar sem rede de segurança não é o combinado.
+    /// </summary>
+    private static void GuardarBackupDaVersaoAtual()
+    {
+        var exeAtual = Environment.ProcessPath
+            ?? throw new InvalidOperationException(
+                "Não consegui descobrir onde o Bastidor está instalado " +
+                "para guardar o backup. Nada mudou.");
+        try
+        {
+            Directory.CreateDirectory(Configuracao.PastaDeBackup);
+            // Copiar o próprio exe rodando é permitido pelo Windows;
+            // grava primeiro num nome temporário e só então promove,
+            // para uma cópia interrompida não virar backup quebrado.
+            var temporario = ArquivoDoBackup + ".tmp";
+            File.Copy(exeAtual, temporario, overwrite: true);
+            File.Move(temporario, ArquivoDoBackup, overwrite: true);
+            var info = new BackupGuardado(
+                Configuracao.VersaoAgente, DateTime.Now);
+            File.WriteAllText(ArquivoDeInfoDoBackup,
+                JsonSerializer.Serialize(info,
+                    new JsonSerializerOptions { WriteIndented = true }));
+            Configuracao.RegistrarLog(
+                $"atualização: backup da versão {info.Versao} guardado");
+        }
+        catch (Exception ex)
+        {
+            Configuracao.RegistrarLog($"atualização: backup falhou ({ex})");
+            throw new InvalidOperationException(
+                "Não consegui guardar o backup da versão atual, então " +
+                "não atualizei nada. Confere o espaço livre em disco; " +
+                "detalhes no log: " + Configuracao.ArquivoDeLog);
+        }
+    }
+
+    /// <summary>
+    /// O backup disponível para restaurar, ou nulo se nunca houve uma
+    /// atualização com backup (ou se o arquivo sumiu).
+    /// </summary>
+    public static BackupGuardado? InfoDoBackup()
+    {
+        try
+        {
+            if (!File.Exists(ArquivoDoBackup) ||
+                !File.Exists(ArquivoDeInfoDoBackup))
+                return null;
+            return JsonSerializer.Deserialize<BackupGuardado>(
+                File.ReadAllText(ArquivoDeInfoDoBackup));
+        }
+        catch (Exception ex)
+        {
+            Configuracao.RegistrarLog($"backup ilegível: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Volta o executável do backup para o lugar do atual e relança.
+    /// Quem chama deve encerrar esta instância logo depois do sucesso,
+    /// igual na atualização. O backup continua guardado depois de
+    /// restaurar (restaurar de novo é inofensivo).
+    /// </summary>
+    public static void RestaurarBackup()
+    {
+        var info = InfoDoBackup()
+            ?? throw new InvalidOperationException(
+                "Não há backup de versão anterior guardado neste PC.");
+        Configuracao.RegistrarLog(
+            $"restaurando o backup da versão {info.Versao}…");
+        // A mesma troca da atualização, só muda de onde vem o arquivo.
+        TrocarExecutavel(ArquivoDoBackup);
+        Configuracao.RegistrarLog(
+            $"backup da versão {info.Versao} no lugar; relançando");
     }
 
     /// <summary>
@@ -223,15 +318,17 @@ internal static class Atualizacao
             try { if (File.Exists(exeNovoNoLugar)) File.Delete(exeNovoNoLugar); }
             catch { /* sobra inofensiva, a próxima tentativa sobrescreve */ }
             throw new InvalidOperationException(
-                "Não consegui trocar o programa pela versão nova, e a " +
-                "versão atual continua no lugar. Detalhes no log: " +
+                "Não consegui trocar o programa, e a versão atual " +
+                "continua no lugar. Detalhes no log: " +
                 Configuracao.ArquivoDeLog);
         }
     }
 
     /// <summary>
     /// Apaga a reserva ".anterior" de uma atualização que já provou que
-    /// abre: chamado na subida do agente, depois de tudo no ar.
+    /// abre: chamado na subida do agente, depois de tudo no ar. Não é o
+    /// backup de %AppData%\Bastidor\backup — esse fica, para o botão de
+    /// restaurar da janela continuar valendo depois da troca.
     /// </summary>
     public static void LimparReservaAnterior()
     {

@@ -10,13 +10,16 @@ namespace Bastidor.Agente.Bandeja;
 
 /// <summary>
 /// O agente morando na bandeja do Windows: ícone azul-noite perto do
-/// relógio, menu com parear/revogar/configurações/sair, e os módulos
-/// rodando atrás. Todas as cores vêm da paleta "Noite calma"
+/// relógio, janela principal (estado, aparelhos, atualização e
+/// configurações), menu com parear/revogar/configurações/sair, e os
+/// módulos rodando atrás. Todas as cores vêm da paleta "Noite calma"
 /// (Nucleo/Paleta.cs); aqui só se decide onde cada cor entra.
 /// </summary>
 internal sealed class BandejaApp : ApplicationContext
 {
     private readonly NotifyIcon _icone;
+    private readonly PreferenciasAgente _preferencias =
+        PreferenciasAgente.Carregar();
     private readonly Pareamento _pareamento = new();
     private readonly ModuloMidia _midia = new();
     private readonly ModuloDeck _deck = new();
@@ -24,9 +27,22 @@ internal sealed class BandejaApp : ApplicationContext
     private readonly ModuloEts2 _gaming = new();
     private readonly ServidorWebSocket _servidor;
     private readonly DescobertaMdns _descoberta = new();
+    private Form? _janelaPrincipal;
     private Form? _janelaPin;
     private Form? _janelaSenhaObs;
     private Form? _janelaSpotify;
+    // Pedaços da janela principal que mudam com o estado do agente.
+    private Label? _rotuloEstado;
+    private ListBox? _listaAparelhos;
+    private Label? _rotuloAtualizacao;
+    private Button? _botaoVerificar;
+    private Button? _botaoAtualizarAgora;
+    private Button? _botaoRestaurar;
+    private Label? _rotuloBackup;
+    private RadioButton? _radioAvisarAtualizacao;
+    private RadioButton? _radioAtualizarSozinho;
+    private bool _encerrando;
+    private bool _avisouQueMinimizou;
     private ToolStripMenuItem? _itemLiberarRede;
     private bool _liberacaoEmAndamento;
 
@@ -50,7 +66,7 @@ internal sealed class BandejaApp : ApplicationContext
             Visible = true,
             ContextMenuStrip = MontarMenu(),
         };
-        _icone.DoubleClick += (_, _) => MostrarPin();
+        _icone.DoubleClick += (_, _) => MostrarJanelaPrincipal();
 
         // Depois que o menu (um controle) existe, o contexto da thread
         // da tela está instalado; guarda para os avisos de atualização
@@ -66,10 +82,13 @@ internal sealed class BandejaApp : ApplicationContext
                 _icone.ShowBalloonTip(4000, "Bastidor no ar",
                     "Clica com o botão direito no ícone para parear um aparelho.",
                     ToolTipIcon.Info);
-                // Abre a janela do PIN ao iniciar: quem acabou de executar
-                // o programa precisa ver alguma coisa acontecer, mesmo que
-                // o ícone fique escondido na bandeja do Windows.
-                MostrarPin();
+                // Janela principal na tela na primeira inicialização
+                // (quem acabou de executar o programa precisa ver o
+                // agente existir, mesmo com o ícone escondido na
+                // bandeja) e nas seguintes só se ele configurou assim.
+                if (!_preferencias.JanelaJaMostrada ||
+                    _preferencias.AbrirJanelaAoIniciar)
+                    MostrarJanelaPrincipal();
             }
             else
             {
@@ -106,6 +125,10 @@ internal sealed class BandejaApp : ApplicationContext
             ShowImageMargin = false,
             ShowCheckMargin = false,
         };
+
+        var janela = new ToolStripMenuItem("Abrir janela do Bastidor…");
+        janela.Click += (_, _) => MostrarJanelaPrincipal();
+        menu.Items.Add(janela);
 
         var parear = new ToolStripMenuItem("Parear aparelho…");
         parear.Click += (_, _) => MostrarPin();
@@ -204,6 +227,358 @@ internal sealed class BandejaApp : ApplicationContext
         return menu;
     }
 
+
+    // ------------------------------------------------------------------
+    // Janela principal do agente
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Mostra a janela principal (criando na primeira vez): estado do
+    /// agente, aparelhos pareados, atualização/backup e as
+    /// configurações de comportamento. O X minimiza para a bandeja por
+    /// padrão; encerrar de verdade é escolha dele nas configurações
+    /// (ou pelo menu da bandeja).
+    /// </summary>
+    private void MostrarJanelaPrincipal()
+    {
+        if (_janelaPrincipal is { IsDisposed: false })
+        {
+            _janelaPrincipal.Show();
+            _janelaPrincipal.WindowState = FormWindowState.Normal;
+            _janelaPrincipal.Activate();
+            AtualizarJanelaPrincipal();
+            return;
+        }
+
+        var janela = NovaJanela("Bastidor — agente do PC",
+            new Size(580, 748));
+        // Janela principal não fica por cima de tudo nem sem minimizar,
+        // diferente das janelinhas de tarefa única (PIN, senha, Spotify).
+        janela.TopMost = false;
+        janela.MinimizeBox = true;
+
+        var titulo = new Label
+        {
+            Text = "Bastidor",
+            Font = new Font("Segoe UI", 20, FontStyle.Bold),
+            ForeColor = Paleta.Principal,
+            AutoSize = true,
+            Location = new Point(24, 18),
+        };
+        var versao = new Label
+        {
+            Text = $"Agente do PC · versão {Configuracao.VersaoAgente}",
+            Font = new Font("Segoe UI", 11),
+            ForeColor = Paleta.TextoSecundario,
+            AutoSize = true,
+            Location = new Point(170, 32),
+        };
+        _rotuloEstado = new Label
+        {
+            Font = new Font("Segoe UI", 11),
+            Location = new Point(24, 60),
+            Size = new Size(532, 40),
+        };
+
+        var cabecalhoAparelhos = NovoCabecalho("Aparelhos pareados", 108);
+        _listaAparelhos = new ListBox
+        {
+            Font = new Font("Segoe UI", 11),
+            Location = new Point(24, 136),
+            Size = new Size(532, 88),
+            BackColor = Paleta.Superficie,
+            ForeColor = Paleta.Texto,
+            BorderStyle = BorderStyle.FixedSingle,
+            IntegralHeight = false,
+        };
+        var parear = NovoBotao("Parear aparelho…", new Point(24, 232),
+            new Size(200, 38), ativo: true);
+        parear.Click += (_, _) => MostrarPin();
+
+        var cabecalhoAtualizacao = NovoCabecalho("Atualização", 286);
+        _rotuloAtualizacao = new Label
+        {
+            Font = new Font("Segoe UI", 11),
+            Location = new Point(24, 314),
+            Size = new Size(532, 36),
+        };
+        _botaoVerificar = NovoBotao("Verificar atualizações",
+            new Point(24, 354), new Size(230, 38), ativo: false);
+        _botaoVerificar.Click += (_, _) =>
+            _ = ConferirAtualizacaoAsync(manual: true);
+        _botaoAtualizarAgora = NovoBotao("Atualizar agora",
+            new Point(266, 354), new Size(190, 38), ativo: true);
+        _botaoAtualizarAgora.Click += (_, _) => ConfirmarAtualizacao();
+        _botaoRestaurar = NovoBotao("Restaurar versão anterior",
+            new Point(24, 402), new Size(260, 38), ativo: false,
+            corDoTexto: Paleta.Aviso);
+        _botaoRestaurar.Click += (_, _) => RestaurarVersaoAnterior();
+        _rotuloBackup = new Label
+        {
+            Font = new Font("Segoe UI", 10),
+            ForeColor = Paleta.TextoSecundario,
+            Location = new Point(296, 402),
+            Size = new Size(260, 38),
+        };
+
+        var cabecalhoConfiguracoes = NovoCabecalho("Configurações", 456);
+        var abrirAoIniciar = new CheckBox
+        {
+            Text = "Abrir esta janela ao iniciar o Bastidor",
+            Font = new Font("Segoe UI", 11),
+            ForeColor = Paleta.Texto,
+            BackColor = Paleta.Fundo,
+            Location = new Point(24, 484),
+            AutoSize = true,
+            Checked = _preferencias.AbrirJanelaAoIniciar,
+        };
+        abrirAoIniciar.CheckedChanged += (_, _) =>
+        {
+            _preferencias.AbrirJanelaAoIniciar = abrirAoIniciar.Checked;
+            SalvarPreferencias();
+        };
+
+        var rotuloFechar = NovoRotulo("Ao clicar no X desta janela:", 514);
+        var radioMinimizar = NovoRadio("Minimizar para a bandeja",
+            new Point(24, 540), _preferencias.FecharMinimizaParaBandeja);
+        var radioEncerrar = NovoRadio("Encerrar o Bastidor",
+            new Point(300, 540), !_preferencias.FecharMinimizaParaBandeja);
+        radioMinimizar.CheckedChanged += (_, _) =>
+        {
+            if (!radioMinimizar.Checked) return;
+            _preferencias.FecharMinimizaParaBandeja = true;
+            SalvarPreferencias();
+        };
+        radioEncerrar.CheckedChanged += (_, _) =>
+        {
+            if (!radioEncerrar.Checked) return;
+            _preferencias.FecharMinimizaParaBandeja = false;
+            SalvarPreferencias();
+        };
+
+        var rotuloComportamento =
+            NovoRotulo("Quando sair uma versão nova:", 574);
+        _radioAvisarAtualizacao = NovoRadio("Avisar e esperar meu clique",
+            new Point(24, 600),
+            _preferencias.Atualizacao ==
+                ComportamentoAtualizacao.AvisarEEsperarClique);
+        _radioAtualizarSozinho = NovoRadio("Atualizar sozinho ao receber",
+            new Point(300, 600),
+            _preferencias.Atualizacao ==
+                ComportamentoAtualizacao.AtualizarSozinho);
+        _radioAvisarAtualizacao.CheckedChanged += (_, _) =>
+        {
+            if (_radioAvisarAtualizacao?.Checked != true) return;
+            _preferencias.Atualizacao =
+                ComportamentoAtualizacao.AvisarEEsperarClique;
+            SalvarPreferencias();
+        };
+        _radioAtualizarSozinho.CheckedChanged += (_, _) =>
+        {
+            if (_radioAtualizarSozinho?.Checked != true) return;
+            _preferencias.Atualizacao =
+                ComportamentoAtualizacao.AtualizarSozinho;
+            SalvarPreferencias();
+            // Já há versão esperando? "Atualizar sozinho" vale para ela
+            // também, sem precisar esperar a próxima conferência.
+            if (_atualizacaoDisponivel is not null && !_atualizando)
+                AplicarAtualizacao(_atualizacaoDisponivel, automatica: true);
+        };
+
+        var nota = new Label
+        {
+            Text = "As configurações salvam na hora, neste PC. Antes de " +
+                   "cada atualização, a versão atual fica guardada como " +
+                   "backup para poder voltar.",
+            Font = new Font("Segoe UI", 10),
+            ForeColor = Paleta.TextoSecundario,
+            Location = new Point(24, 632),
+            Size = new Size(532, 36),
+        };
+        var pasta = NovoBotao("Abrir pasta de configurações",
+            new Point(24, 674), new Size(260, 38), ativo: false);
+        pasta.Click += (_, _) => Process.Start(new ProcessStartInfo
+        {
+            FileName = Configuracao.PastaDeDados,
+            UseShellExecute = true,
+        });
+        var encerrar = NovoBotao("Encerrar o Bastidor",
+            new Point(366, 674), new Size(190, 38), ativo: false,
+            corDoTexto: Paleta.Perigo);
+        encerrar.Click += (_, _) => Sair();
+
+        janela.Controls.AddRange(new Control[]
+        {
+            titulo, versao, _rotuloEstado, cabecalhoAparelhos,
+            _listaAparelhos, parear, cabecalhoAtualizacao,
+            _rotuloAtualizacao, _botaoVerificar, _botaoAtualizarAgora,
+            _botaoRestaurar, _rotuloBackup, cabecalhoConfiguracoes,
+            abrirAoIniciar, rotuloFechar, radioMinimizar, radioEncerrar,
+            rotuloComportamento, _radioAvisarAtualizacao,
+            _radioAtualizarSozinho, nota, pasta, encerrar,
+        });
+
+        janela.FormClosing += (_, e) =>
+        {
+            if (_encerrando) return;
+            if (_preferencias.FecharMinimizaParaBandeja)
+            {
+                // X minimiza: o agente continua rodando na bandeja.
+                e.Cancel = true;
+                janela.Hide();
+                if (!_avisouQueMinimizou)
+                {
+                    _avisouQueMinimizou = true;
+                    _icone.ShowBalloonTip(4000, "Bastidor",
+                        "O Bastidor continua rodando aqui na bandeja. " +
+                        "Dois cliques no ícone reabrem a janela.",
+                        ToolTipIcon.Info);
+                }
+            }
+            else
+            {
+                Sair();
+            }
+        };
+
+        // Estado e lista acompanham o agente enquanto a janela estiver
+        // aberta (aparelho pareando/revogado, rede liberada etc.).
+        var relogio = new System.Windows.Forms.Timer { Interval = 2000 };
+        relogio.Tick += (_, _) =>
+        {
+            if (janela.Visible) AtualizarJanelaPrincipal();
+        };
+        relogio.Start();
+        janela.FormClosed += (_, _) => relogio.Dispose();
+
+        _janelaPrincipal = janela;
+        janela.Show();
+        janela.Activate();
+        AtualizarJanelaPrincipal();
+
+        if (!_preferencias.JanelaJaMostrada)
+        {
+            _preferencias.JanelaJaMostrada = true;
+            SalvarPreferencias();
+        }
+    }
+
+    /// <summary>Reescreve estado, aparelhos e atualização na janela aberta.</summary>
+    private void AtualizarJanelaPrincipal()
+    {
+        if (_janelaPrincipal is not { IsDisposed: false }) return;
+
+        if (_rotuloEstado is not null)
+        {
+            var enderecos = EnderecosLocais();
+            _rotuloEstado.Text = _servidor.EscutandoNaRede
+                ? "● No ar na rede de casa" +
+                  (enderecos.Count > 0
+                      ? $" — {enderecos[0]}:{Configuracao.Porta}"
+                      : $" — porta {Configuracao.Porta}") +
+                  $"\nPC: {Configuracao.NomeDoPc}"
+                : "● Só neste PC — a rede ainda não foi liberada, então " +
+                  "o celular não alcança.\nLibera pelo menu da bandeja: " +
+                  "\"Liberar acesso da rede…\".";
+            _rotuloEstado.ForeColor = _servidor.EscutandoNaRede
+                ? Paleta.Ligado
+                : Paleta.Aviso;
+        }
+
+        if (_listaAparelhos is not null)
+        {
+            var linhas = _pareamento.Aparelhos
+                .Select(a =>
+                    $"{a.Nome} — pareado em {a.PareadoEm:dd/MM/yyyy HH:mm}")
+                .ToList();
+            if (linhas.Count == 0)
+                linhas.Add("Nenhum aparelho pareado ainda.");
+            // Só reconstrói se mudou, para a lista não piscar a cada 2 s.
+            var atuais = _listaAparelhos.Items.Cast<string>().ToList();
+            if (!atuais.SequenceEqual(linhas))
+            {
+                _listaAparelhos.Items.Clear();
+                _listaAparelhos.Items.AddRange(linhas.ToArray());
+            }
+        }
+
+        if (_rotuloAtualizacao is not null)
+        {
+            _rotuloAtualizacao.Text = _atualizando
+                ? "Baixando e trocando o programa… o celular desconecta " +
+                  "por alguns segundos."
+                : _atualizacaoDisponivel is not null
+                    ? $"Versão {_atualizacaoDisponivel.Versao} disponível " +
+                      $"(você está na {Configuracao.VersaoAgente})."
+                    : $"Você está na versão {Configuracao.VersaoAgente}. " +
+                      "Nenhuma atualização esperando.";
+            _rotuloAtualizacao.ForeColor = _atualizacaoDisponivel is not null
+                ? Paleta.Informacao
+                : Paleta.TextoSecundario;
+        }
+        if (_botaoVerificar is not null)
+            _botaoVerificar.Enabled = !_atualizando;
+        if (_botaoAtualizarAgora is not null)
+            _botaoAtualizarAgora.Enabled =
+                _atualizacaoDisponivel is not null && !_atualizando;
+
+        var backup = Atualizacao.InfoDoBackup();
+        if (_botaoRestaurar is not null)
+        {
+            _botaoRestaurar.Text = backup is null
+                ? "Restaurar versão anterior"
+                : $"Restaurar versão {backup.Versao}";
+            _botaoRestaurar.Enabled = backup is not null && !_atualizando;
+        }
+        if (_rotuloBackup is not null)
+            _rotuloBackup.Text = backup is null
+                ? "Sem backup ainda: ele nasce sozinho antes da próxima " +
+                  "atualização."
+                : $"Backup guardado em {backup.GuardadoEm:dd/MM/yyyy HH:mm}.";
+    }
+
+    /// <summary>Salva as preferências; falhar avisa no balão, sem travar a janela.</summary>
+    private void SalvarPreferencias()
+    {
+        if (!_preferencias.Salvar())
+            _icone.ShowBalloonTip(5000, "Bastidor",
+                "Não consegui gravar a configuração neste PC. " +
+                $"Detalhes no log: {Configuracao.ArquivoDeLog}",
+                ToolTipIcon.Warning);
+    }
+
+    /// <summary>Cabeçalho de seção da janela principal.</summary>
+    private static Label NovoCabecalho(string texto, int y) => new()
+    {
+        Text = texto,
+        Font = new Font("Segoe UI", 12, FontStyle.Bold),
+        ForeColor = Paleta.Texto,
+        AutoSize = true,
+        Location = new Point(24, y),
+    };
+
+    /// <summary>Rótulo comum da janela principal.</summary>
+    private static Label NovoRotulo(string texto, int y) => new()
+    {
+        Text = texto,
+        Font = new Font("Segoe UI", 11),
+        ForeColor = Paleta.Texto,
+        AutoSize = true,
+        Location = new Point(24, y),
+    };
+
+    /// <summary>Opção de escolha (radio) na paleta, fundo igual ao da janela.</summary>
+    private static RadioButton NovoRadio(string texto, Point local, bool marcado) =>
+        new()
+        {
+            Text = texto,
+            Font = new Font("Segoe UI", 11),
+            ForeColor = Paleta.Texto,
+            BackColor = Paleta.Fundo,
+            Location = local,
+            AutoSize = true,
+            Checked = marcado,
+        };
 
     /// <summary>
     /// Janela da primeira execução: explica por que o Windows precisa de
@@ -749,7 +1124,8 @@ internal sealed class BandejaApp : ApplicationContext
     }
 
     // ------------------------------------------------------------------
-    // Atualização automática (avisa e espera o clique; ver Atualizacao)
+    // Atualização automática (comportamento escolhido na janela:
+    // avisar e esperar o clique, ou atualizar sozinho; ver Atualizacao)
     // ------------------------------------------------------------------
 
     /// <summary>
@@ -778,8 +1154,10 @@ internal sealed class BandejaApp : ApplicationContext
 
     /// <summary>
     /// Uma conferência: se houver versão nova, item no menu + balão uma
-    /// vez por versão. Conferência automática que falha fica só no log;
-    /// a manual responde na tela, porque ele pediu.
+    /// vez por versão — ou, se ele configurou "atualizar sozinho",
+    /// baixa e troca na hora, só avisando pelo balão. Conferência
+    /// automática que falha fica só no log; a manual responde na tela,
+    /// porque ele pediu.
     /// </summary>
     private async Task ConferirAtualizacaoAsync(bool manual)
     {
@@ -797,6 +1175,10 @@ internal sealed class BandejaApp : ApplicationContext
             {
                 if (disponivel is null)
                 {
+                    _atualizacaoDisponivel = null;
+                    if (_itemAtualizacao is not null)
+                        _itemAtualizacao.Visible = false;
+                    AtualizarJanelaPrincipal();
                     if (manual)
                         _icone.ShowBalloonTip(4000, "Bastidor",
                             $"Você já está na versão mais recente " +
@@ -812,6 +1194,14 @@ internal sealed class BandejaApp : ApplicationContext
                     _itemAtualizacao.Text =
                         $"Atualização disponível: {disponivel.Versao}";
                     _itemAtualizacao.Visible = true;
+                }
+                AtualizarJanelaPrincipal();
+                if (_preferencias.Atualizacao ==
+                    ComportamentoAtualizacao.AtualizarSozinho)
+                {
+                    // Escolha dele na janela: atualiza sem esperar clique.
+                    AplicarAtualizacao(disponivel, automatica: true);
+                    return;
                 }
                 if (!jaSabia)
                     _icone.ShowBalloonTip(8000, "Bastidor",
@@ -841,7 +1231,7 @@ internal sealed class BandejaApp : ApplicationContext
         }
     }
 
-    /// <summary>O clique dele: confirma, baixa, confere a soma e troca.</summary>
+    /// <summary>O clique dele: confirma e manda aplicar.</summary>
     private void ConfirmarAtualizacao()
     {
         var disponivel = _atualizacaoDisponivel;
@@ -851,19 +1241,39 @@ internal sealed class BandejaApp : ApplicationContext
             $"Atualizar o Bastidor da versão {Configuracao.VersaoAgente} " +
             $"para a {disponivel.Versao}?\n\n" +
             "Ele baixa a versão nova do GitHub, confere a soma de " +
-            "verificação, troca o programa e reinicia sozinho. " +
+            "verificação, guarda a versão atual como backup, troca o " +
+            "programa e reinicia sozinho. " +
             "O celular desconecta por alguns segundos.",
             "Bastidor", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
         if (confirma != DialogResult.Yes) return;
 
+        AplicarAtualizacao(disponivel, automatica: false);
+    }
+
+    /// <summary>
+    /// Baixa, confere a soma, guarda o backup e troca o programa.
+    /// Automática (ele configurou "atualizar sozinho"): falha vira só
+    /// balão + item no menu para tentar de novo, sem caixa de diálogo
+    /// pipocando no meio de uma live. Manual: falha responde na tela.
+    /// </summary>
+    private void AplicarAtualizacao(
+        Atualizacao.Disponivel disponivel, bool automatica)
+    {
+        if (_atualizando) return;
         _atualizando = true;
         if (_itemAtualizacao is not null)
         {
             _itemAtualizacao.Text = $"Baixando a versão {disponivel.Versao}…";
             _itemAtualizacao.Enabled = false;
+            _itemAtualizacao.Visible = true;
         }
         _icone.ShowBalloonTip(5000, "Bastidor",
-            $"Baixando a versão {disponivel.Versao}…", ToolTipIcon.Info);
+            automatica
+                ? $"Saiu a versão {disponivel.Versao}. Atualizando " +
+                  "sozinho, como configurado…"
+                : $"Baixando a versão {disponivel.Versao}…",
+            ToolTipIcon.Info);
+        AtualizarJanelaPrincipal();
 
         _ = Task.Run(async () =>
         {
@@ -884,6 +1294,82 @@ internal sealed class BandejaApp : ApplicationContext
                             $"Atualização disponível: {disponivel.Versao}";
                         _itemAtualizacao.Enabled = true;
                     }
+                    AtualizarJanelaPrincipal();
+                    if (automatica)
+                        _icone.ShowBalloonTip(8000, "Bastidor",
+                            "A atualização automática não deu certo e " +
+                            "nada mudou. Para tentar de novo: botão " +
+                            "direito no ícone → " +
+                            $"\"Atualização disponível: {disponivel.Versao}\".",
+                            ToolTipIcon.Warning);
+                    else
+                        MessageBox.Show(ex.Message, "Bastidor",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                });
+            }
+        });
+    }
+
+    /// <summary>
+    /// Botão "Restaurar versão anterior" da janela: volta o backup
+    /// guardado antes da última atualização. Se a atualização estiver
+    /// em "atualizar sozinho", volta para "avisar e esperar clique"
+    /// antes de restaurar — senão a versão restaurada atualizaria de
+    /// novo sozinha na primeira conferência, em círculo.
+    /// </summary>
+    private void RestaurarVersaoAnterior()
+    {
+        if (_atualizando) return;
+        var backup = Atualizacao.InfoDoBackup();
+        if (backup is null) return;
+
+        var voltaParaAvisar = _preferencias.Atualizacao ==
+            ComportamentoAtualizacao.AtualizarSozinho;
+        var confirma = MessageBox.Show(
+            $"Voltar o Bastidor da versão {Configuracao.VersaoAgente} " +
+            $"para a {backup.Versao} (backup de " +
+            $"{backup.GuardadoEm:dd/MM/yyyy HH:mm})?\n\n" +
+            "Ele troca o programa e reinicia sozinho. O celular " +
+            "desconecta por alguns segundos." +
+            (voltaParaAvisar
+                ? "\n\nA atualização automática volta para " +
+                  "\"avisar e esperar meu clique\", para a versão " +
+                  "restaurada não atualizar de novo sozinha."
+                : ""),
+            "Bastidor", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (confirma != DialogResult.Yes) return;
+
+        if (voltaParaAvisar)
+        {
+            _preferencias.Atualizacao =
+                ComportamentoAtualizacao.AvisarEEsperarClique;
+            SalvarPreferencias();
+            // Reflete na janela sem disparar os handlers de novo à toa:
+            // marcar um radio desmarca o outro e o handler só salva o
+            // mesmo valor.
+            if (_radioAvisarAtualizacao is not null)
+                _radioAvisarAtualizacao.Checked = true;
+        }
+
+        _atualizando = true;
+        AtualizarJanelaPrincipal();
+        _icone.ShowBalloonTip(5000, "Bastidor",
+            $"Restaurando a versão {backup.Versao}…", ToolTipIcon.Info);
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                Atualizacao.RestaurarBackup();
+                // A versão restaurada já foi lançada e espera o mutex.
+                NaTela(Sair);
+            }
+            catch (InvalidOperationException ex)
+            {
+                NaTela(() =>
+                {
+                    _atualizando = false;
+                    AtualizarJanelaPrincipal();
                     MessageBox.Show(ex.Message, "Bastidor",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 });
@@ -901,8 +1387,12 @@ internal sealed class BandejaApp : ApplicationContext
 
     private void Sair()
     {
+        // Marca antes de fechar as janelas: o X da janela principal,
+        // configurado para minimizar, não pode segurar o encerramento.
+        _encerrando = true;
         _relogioDeAtualizacao?.Stop();
         _relogioDeAtualizacao?.Dispose();
+        _janelaPrincipal?.Close();
         _janelaPin?.Close();
         _janelaSenhaObs?.Close();
         _janelaSpotify?.Close();
