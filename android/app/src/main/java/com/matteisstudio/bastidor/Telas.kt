@@ -1,5 +1,6 @@
 package com.matteisstudio.bastidor
 
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
@@ -117,7 +118,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -330,7 +335,12 @@ fun TelaPrincipal(
     aoTrocarPc: () -> Unit,
     aoEsquecerPareamento: () -> Unit,
     aoVerificarAtualizacoes: () -> Unit,
-    verificandoAtualizacao: Boolean
+    verificandoAtualizacao: Boolean,
+    /** Exportar/importar configurações (aba Ajustes, v0.8.0). */
+    aoExportarConfiguracoes: () -> Unit,
+    aoImportarConfiguracoes: () -> Unit,
+    /** Versão instalada, para o cabeçalho do log de diagnóstico. */
+    versaoApp: String
 ) {
     var aba by remember { mutableIntStateOf(0) }
 
@@ -399,6 +409,12 @@ fun TelaPrincipal(
                 // volante; SportsEsports é o ícone seguro da aba.
                 icon = { Icon(Icons.Filled.SportsEsports, contentDescription = null) }
             )
+            Tab(
+                selected = aba == 4,
+                onClick = { aba = 4 },
+                text = { Text("Ajustes") },
+                icon = { Icon(Icons.Filled.Settings, contentDescription = null) }
+            )
         }
 
         Box(modifier = Modifier.weight(1f)) {
@@ -412,7 +428,7 @@ fun TelaPrincipal(
                     aoAudio = aoAudioStreamer,
                     aoTransmissao = aoTransmissaoStreamer
                 )
-                else -> AbaGaming(
+                3 -> AbaGaming(
                     gaming = gaming,
                     ordemSalva = ordemBotoesGaming,
                     ocultosSalvos = botoesGamingOcultos,
@@ -421,30 +437,165 @@ fun TelaPrincipal(
                     aoBotaoSegurar = aoBotaoGamingSegurar,
                     aoSalvarOrganizacao = aoSalvarOrganizacaoGaming
                 )
+                else -> AbaAjustes(
+                    versaoApp = versaoApp,
+                    verificandoAtualizacao = verificandoAtualizacao,
+                    aoVerificarAtualizacoes = aoVerificarAtualizacoes,
+                    aoExportarConfiguracoes = aoExportarConfiguracoes,
+                    aoImportarConfiguracoes = aoImportarConfiguracoes,
+                    aoEsquecerPareamento = aoEsquecerPareamento
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Aba Ajustes (v0.8.0, cuidado e diagnóstico): cópia das
+ * configurações, log de diagnóstico para copiar/compartilhar,
+ * verificar atualizações e esquecer o pareamento — o que antes
+ * ficava solto no rodapé da tela principal.
+ */
+@Composable
+private fun AbaAjustes(
+    versaoApp: String,
+    verificandoAtualizacao: Boolean,
+    aoVerificarAtualizacoes: () -> Unit,
+    aoExportarConfiguracoes: () -> Unit,
+    aoImportarConfiguracoes: () -> Unit,
+    aoEsquecerPareamento: () -> Unit
+) {
+    val contexto = LocalContext.current
+    val areaDeTransferencia = LocalClipboardManager.current
+    var copiado by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 16.dp)
+            .verticalScroll(rememberScrollState())
+    ) {
+        Text("Cópia das configurações", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Exporta a organização dos botões do Gaming e o PC conhecido " +
+                "num arquivo, para guardar ou levar para outro aparelho. " +
+                "O token de pareamento não vai no arquivo: importar em " +
+                "outro aparelho pede parear de novo com o PIN do PC.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = aoExportarConfiguracoes, modifier = Modifier.fillMaxWidth()) {
+            Text("Exportar configurações…")
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = aoImportarConfiguracoes,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Importar configurações…")
+        }
+
+        Spacer(Modifier.height(28.dp))
+        Text("Diagnóstico", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Últimos eventos e erros do aplicativo, sem token nem " +
+                "senhas. Se algo der errado, copia ou compartilha " +
+                "este log para ajudar a achar o problema.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            // Cópia sob o mesmo cadeado de quem registra, para a
+            // lista não mudar no meio do desenho.
+            val linhas = synchronized(LogDiagnostico.linhas) {
+                LogDiagnostico.linhas.toList()
+            }
+            Text(
+                text = if (linhas.isEmpty()) "(nenhum evento ainda)"
+                else linhas.joinToString("\n"),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = {
+                    areaDeTransferencia.setText(
+                        AnnotatedString(LogDiagnostico.texto(versaoApp))
+                    )
+                    copiado = true
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (copiado) "Log copiado" else "Copiar log")
+            }
+            Spacer(Modifier.size(8.dp))
+            OutlinedButton(
+                onClick = {
+                    val enviar = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(
+                            Intent.EXTRA_SUBJECT,
+                            "Bastidor — log de diagnóstico"
+                        )
+                        putExtra(
+                            Intent.EXTRA_TEXT,
+                            LogDiagnostico.texto(versaoApp)
+                        )
+                    }
+                    contexto.startActivity(
+                        Intent.createChooser(enviar, "Compartilhar log")
+                    )
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Compartilhar log")
+            }
+            Spacer(Modifier.size(8.dp))
+            TextButton(onClick = { LogDiagnostico.limpar(); copiado = false }) {
+                Text("Limpar")
             }
         }
 
-        TextButton(
+        Spacer(Modifier.height(28.dp))
+        Text("Aplicativo", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Versão instalada: $versaoApp",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
             onClick = aoVerificarAtualizacoes,
             enabled = !verificandoAtualizacao,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
             Text(
                 if (verificandoAtualizacao) "Verificando atualizações…"
                 else "Verificar atualizações"
             )
         }
-
+        Spacer(Modifier.height(8.dp))
         OutlinedButton(
             onClick = aoEsquecerPareamento,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 10.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
             Text("Esquecer pareamento deste aparelho")
         }
+        Spacer(Modifier.height(16.dp))
     }
 }
 

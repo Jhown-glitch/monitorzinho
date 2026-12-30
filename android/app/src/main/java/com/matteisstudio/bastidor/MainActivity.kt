@@ -1,18 +1,20 @@
 package com.matteisstudio.bastidor
 
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -84,6 +86,9 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
         botoesGamingOcultos = prefs.botoesGamingOcultos
         cliente.ouvinte = this
         cliente.versaoApp = Atualizacao.versaoAtual(this)
+        LogDiagnostico.registrar(
+            "app", "aberto (versão ${cliente.versaoApp})"
+        )
         descoberta = DescobertaPc(this).apply {
             aoAtualizar = { lista -> pcsEncontrados = lista }
         }
@@ -98,12 +103,21 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
         }
 
         setContent {
+            // Exportar/importar configurações pelos documentos do
+            // Android: ele escolhe onde o arquivo mora (v0.8.0).
+            val exportarArquivo = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/json")
+            ) { destino -> if (destino != null) exportarConfiguracoes(destino) }
+            val importarArquivo = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { origem -> if (origem != null) importarConfiguracoes(origem) }
+
             TemaBastidor {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
                         // Faixa de erro, quando algo precisa da atenção dele.
                         mensagemErro?.let { mensagem ->
                             Row(
@@ -225,7 +239,18 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
                                 aoVerificarAtualizacoes = {
                                     conferirAtualizacao(manual = true)
                                 },
-                                verificandoAtualizacao = verificandoAtualizacao
+                                verificandoAtualizacao = verificandoAtualizacao,
+                                aoExportarConfiguracoes = {
+                                    exportarArquivo.launch(
+                                        "bastidor-configuracoes.json"
+                                    )
+                                },
+                                aoImportarConfiguracoes = {
+                                    importarArquivo.launch(
+                                        arrayOf("application/json", "*/*")
+                                    )
+                                },
+                                versaoApp = cliente.versaoApp
                             )
                         }
                     }
@@ -325,6 +350,88 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
     }
 
     // ------------------------------------------------------------------
+    // Exportar/importar configurações (aba Ajustes, v0.8.0)
+    // ------------------------------------------------------------------
+
+    /** Grava o arquivo escolhido por ele; o token fica de fora. */
+    private fun exportarConfiguracoes(destino: Uri) {
+        Thread {
+            try {
+                val conteudo = ConfiguracoesApp.exportar(
+                    prefs, cliente.versaoApp
+                )
+                contentResolver.openOutputStream(destino)?.use { saida ->
+                    saida.write(conteudo.toByteArray(Charsets.UTF_8))
+                } ?: throw IllegalStateException("sem acesso ao arquivo")
+                LogDiagnostico.registrar(
+                    "configurações", "exportadas para arquivo escolhido"
+                )
+                runOnUiThread {
+                    mensagemErro =
+                        "Configurações exportadas. O token de pareamento " +
+                            "ficou de fora do arquivo."
+                }
+            } catch (e: Exception) {
+                LogDiagnostico.registrar(
+                    "configurações", "exportar falhou: ${e.message}"
+                )
+                runOnUiThread {
+                    mensagemErro =
+                        "Não consegui gravar o arquivo de configurações " +
+                            "nesse lugar. Escolhe outra pasta e tenta de novo."
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * Lê e aplica o arquivo escolhido. Organização do Gaming entra
+     * na hora; se o arquivo trouxer outro PC, o token é esquecido e
+     * ele volta para procurar/parear.
+     */
+    private fun importarConfiguracoes(origem: Uri) {
+        Thread {
+            try {
+                val conteudo = contentResolver.openInputStream(origem)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw IllegalStateException(
+                        "Não consegui abrir esse arquivo."
+                    )
+                val importado = ConfiguracoesApp.importar(
+                    this, prefs, cliente.versaoApp, conteudo
+                )
+                runOnUiThread {
+                    ordemBotoesGaming = importado.ordemBotoesGaming
+                    botoesGamingOcultos = importado.botoesGamingOcultos
+                    if (importado.tokenEsquecido) {
+                        mensagemErro =
+                            "Configurações importadas. O arquivo era de " +
+                                "outro PC, então pareie de novo com o PIN."
+                        voltarParaProcurar()
+                    } else {
+                        mensagemErro =
+                            "Configurações importadas: organização do " +
+                                "Gaming aplicada."
+                    }
+                }
+            } catch (e: IllegalStateException) {
+                LogDiagnostico.registrar(
+                    "configurações", "importar recusado: ${e.message}"
+                )
+                runOnUiThread { mensagemErro = e.message }
+            } catch (e: Exception) {
+                LogDiagnostico.registrar(
+                    "configurações", "importar falhou: ${e.message}"
+                )
+                runOnUiThread {
+                    mensagemErro =
+                        "Não consegui importar esse arquivo. Nada foi alterado."
+                }
+            }
+        }.start()
+    }
+
+    // ------------------------------------------------------------------
     // Jornada entre telas
     // ------------------------------------------------------------------
 
@@ -380,6 +487,18 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
     // ------------------------------------------------------------------
 
     override fun conexaoMudou(estado: EstadoConexao, nomePc: String) {
+        if (estado != conexao) {
+            LogDiagnostico.registrar(
+                "conexão",
+                when (estado) {
+                    EstadoConexao.CONECTADO ->
+                        "conectado em ${nomePc.ifBlank { this.nomePc }}"
+                    EstadoConexao.CONECTANDO -> "conectando…"
+                    EstadoConexao.RECONECTANDO -> "conexão caiu, tentando voltar"
+                    EstadoConexao.DESCONECTADO -> "desconectado"
+                }
+            )
+        }
         conexao = estado
         if (nomePc.isNotBlank()) this.nomePc = nomePc
         if (estado == EstadoConexao.DESCONECTADO) pareando = false
@@ -403,6 +522,8 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
 
     override fun pareado(token: String) {
         val pc = pcEscolhido ?: return
+        // Sem o token no log, só o fato e o PC.
+        LogDiagnostico.registrar("pareamento", "pareado com ${pc.nome}")
         // Guarda PC + token e reconecta já como aparelho confiável.
         prefs.ipPc = pc.ip
         prefs.portaPc = pc.porta
@@ -416,10 +537,14 @@ class MainActivity : ComponentActivity(), ClienteBastidor.Ouvinte {
 
     override fun erro(mensagem: String) {
         pareando = false
+        LogDiagnostico.registrar("erro", mensagem)
         mensagemErro = mensagem
     }
 
     override fun tokenRecusado() {
+        LogDiagnostico.registrar(
+            "pareamento", "o PC recusou o token; parear de novo"
+        )
         prefs.limparToken()
         mensagemErro = "O PC não reconhece mais este aparelho. Pareie de novo com um PIN novo."
         if (pcEscolhido != null) {

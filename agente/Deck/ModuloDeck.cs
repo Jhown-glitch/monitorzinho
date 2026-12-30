@@ -34,6 +34,30 @@ internal sealed class ModuloDeck
         CarregarOuCriarPadrao();
     }
 
+    /// <summary>Cópia da grade atual, para exportar as configurações.</summary>
+    public IReadOnlyList<Atalho> Atalhos => _atalhos.ToList();
+
+    /// <summary>
+    /// Substitui a grade inteira (importação de configurações, v0.8.0)
+    /// e grava no deck.json, igual à grade criada na primeira vez.
+    /// </summary>
+    public void SubstituirAtalhos(List<Atalho> novos)
+    {
+        _atalhos.Clear();
+        _atalhos.AddRange(novos);
+        try
+        {
+            File.WriteAllText(Configuracao.ArquivoDoDeck,
+                JsonSerializer.Serialize(_atalhos,
+                    new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception ex)
+        {
+            Configuracao.RegistrarLog(
+                $"não consegui gravar deck.json importado: {ex.Message}");
+        }
+    }
+
     /// <summary>Estado para o protocolo: a grade que o app desenha.</summary>
     public JsonObject Estado()
     {

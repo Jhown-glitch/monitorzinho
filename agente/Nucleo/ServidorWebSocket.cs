@@ -529,6 +529,17 @@ internal sealed class ServidorWebSocket : IDisposable
             _ = cliente.EnviarAsync(mensagem);
     }
 
+    /// <summary>
+    /// Avisa os aparelhos conectados que a grade do Deck mudou
+    /// (importação de configurações): sem isto, o app só veria a grade
+    /// nova ao reconectar.
+    /// </summary>
+    public void AvisarDeckMudou() => Transmitir(new JsonObject
+    {
+        ["tipo"] = "deck.estado",
+        ["dados"] = _deck.Estado(),
+    });
+
     public void Dispose()
     {
         _cancelar?.Cancel();

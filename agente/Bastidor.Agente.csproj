@@ -10,10 +10,30 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Bastidor</AssemblyName>
     <RootNamespace>Bastidor.Agente</RootNamespace>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <!-- Executável único (ver comando de publish no README do agente). -->
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+
+    <!-- Enxugar o executável (v0.8.0, era ~179 MB), só com o seguro:
+         - EnableCompressionInSingleFile: comprime os assemblies dentro
+           do arquivo único; o custo é um instante a mais na abertura.
+         - SatelliteResourceLanguages: só pt-BR e en dos textos do
+           .NET/WinForms, em vez de todos os idiomas.
+         Trimming (PublishTrimmed) fica de fora de propósito: o
+         WinForms não é compatível com ele e o risco é quebrar em
+         tempo de execução. Publicar sem o runtime embutido
+         (framework-dependent) encolheria muito mais, mas exige o
+         .NET instalado no PC — isso só com o instalador da v1.0.0. -->
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <SatelliteResourceLanguages>pt-BR;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- Release sem símbolos de depuração dentro do executável único;
+       a compilação de depuração no Visual Studio continua completa. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
 
 </Project>

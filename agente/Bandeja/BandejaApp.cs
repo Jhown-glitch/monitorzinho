@@ -43,7 +43,6 @@ internal sealed class BandejaApp : ApplicationContext
     private RadioButton? _radioAtualizarSozinho;
     private bool _encerrando;
     private bool _avisouQueMinimizou;
-    private ToolStripMenuItem? _itemLiberarRede;
     private bool _liberacaoEmAndamento;
 
     // Atualização automática: item que só aparece quando há versão nova,
@@ -166,15 +165,13 @@ internal sealed class BandejaApp : ApplicationContext
         };
         menu.Items.Add(aparelhos);
 
-        // Só aparece enquanto a rede não estiver liberada; some depois.
-        _itemLiberarRede = new ToolStripMenuItem("Liberar acesso da rede…");
-        _itemLiberarRede.Click += (_, _) => OferecerLiberacao();
-        menu.Items.Add(_itemLiberarRede);
-        menu.Opening += (_, _) =>
-        {
-            if (_itemLiberarRede is not null)
-                _itemLiberarRede.Visible = !_servidor.EscutandoNaRede;
-        };
+        // Sempre visível (v0.8.0): mesmo já liberado, serve para
+        // refazer a liberação quando a rede muda de perfil
+        // (Particular/Pública) ou a regra do firewall some — sem
+        // precisar caçar onde a opção foi parar.
+        var liberarRede = new ToolStripMenuItem("Liberar acesso da rede…");
+        liberarRede.Click += (_, _) => OferecerLiberacao();
+        menu.Items.Add(liberarRede);
 
         menu.Items.Add(new ToolStripSeparator());
 
@@ -251,7 +248,7 @@ internal sealed class BandejaApp : ApplicationContext
         }
 
         var janela = NovaJanela("Bastidor — agente do PC",
-            new Size(580, 748));
+            new Size(580, 840));
         // Janela principal não fica por cima de tudo nem sem minimizar,
         // diferente das janelinhas de tarefa única (PIN, senha, Spotify).
         janela.TopMost = false;
@@ -339,10 +336,16 @@ internal sealed class BandejaApp : ApplicationContext
         };
 
         var rotuloFechar = NovoRotulo("Ao clicar no X desta janela:", 514);
+        // Cada par de rádios mora no seu próprio painel: no WinForms,
+        // rádios no mesmo container são um grupo só, e sem separar os
+        // painéis clicar num par desligava o outro (bug da v0.7.0).
+        var painelFechar = NovoPainelDeRadios(new Point(24, 536));
         var radioMinimizar = NovoRadio("Minimizar para a bandeja",
-            new Point(24, 540), _preferencias.FecharMinimizaParaBandeja);
+            new Point(0, 4), _preferencias.FecharMinimizaParaBandeja);
         var radioEncerrar = NovoRadio("Encerrar o Bastidor",
-            new Point(300, 540), !_preferencias.FecharMinimizaParaBandeja);
+            new Point(276, 4), !_preferencias.FecharMinimizaParaBandeja);
+        painelFechar.Controls.AddRange(
+            new Control[] { radioMinimizar, radioEncerrar });
         radioMinimizar.CheckedChanged += (_, _) =>
         {
             if (!radioMinimizar.Checked) return;
@@ -358,14 +361,17 @@ internal sealed class BandejaApp : ApplicationContext
 
         var rotuloComportamento =
             NovoRotulo("Quando sair uma versão nova:", 574);
+        var painelAtualizacao = NovoPainelDeRadios(new Point(24, 596));
         _radioAvisarAtualizacao = NovoRadio("Avisar e esperar meu clique",
-            new Point(24, 600),
+            new Point(0, 4),
             _preferencias.Atualizacao ==
                 ComportamentoAtualizacao.AvisarEEsperarClique);
         _radioAtualizarSozinho = NovoRadio("Atualizar sozinho ao receber",
-            new Point(300, 600),
+            new Point(276, 4),
             _preferencias.Atualizacao ==
                 ComportamentoAtualizacao.AtualizarSozinho);
+        painelAtualizacao.Controls.AddRange(new Control[]
+            { _radioAvisarAtualizacao, _radioAtualizarSozinho });
         _radioAvisarAtualizacao.CheckedChanged += (_, _) =>
         {
             if (_radioAvisarAtualizacao?.Checked != true) return;
@@ -385,6 +391,14 @@ internal sealed class BandejaApp : ApplicationContext
                 AplicarAtualizacao(_atualizacaoDisponivel, automatica: true);
         };
 
+        var cabecalhoCopia = NovoCabecalho("Cópia das configurações", 632);
+        var exportar = NovoBotao("Exportar configurações…",
+            new Point(24, 660), new Size(260, 38), ativo: false);
+        exportar.Click += (_, _) => ExportarConfiguracoes();
+        var importar = NovoBotao("Importar configurações…",
+            new Point(296, 660), new Size(260, 38), ativo: false);
+        importar.Click += (_, _) => ImportarConfiguracoes();
+
         var nota = new Label
         {
             Text = "As configurações salvam na hora, neste PC. Antes de " +
@@ -392,18 +406,18 @@ internal sealed class BandejaApp : ApplicationContext
                    "backup para poder voltar.",
             Font = new Font("Segoe UI", 10),
             ForeColor = Paleta.TextoSecundario,
-            Location = new Point(24, 632),
+            Location = new Point(24, 706),
             Size = new Size(532, 36),
         };
         var pasta = NovoBotao("Abrir pasta de configurações",
-            new Point(24, 674), new Size(260, 38), ativo: false);
+            new Point(24, 748), new Size(260, 38), ativo: false);
         pasta.Click += (_, _) => Process.Start(new ProcessStartInfo
         {
             FileName = Configuracao.PastaDeDados,
             UseShellExecute = true,
         });
         var encerrar = NovoBotao("Encerrar o Bastidor",
-            new Point(366, 674), new Size(190, 38), ativo: false,
+            new Point(366, 748), new Size(190, 38), ativo: false,
             corDoTexto: Paleta.Perigo);
         encerrar.Click += (_, _) => Sair();
 
@@ -413,9 +427,10 @@ internal sealed class BandejaApp : ApplicationContext
             _listaAparelhos, parear, cabecalhoAtualizacao,
             _rotuloAtualizacao, _botaoVerificar, _botaoAtualizarAgora,
             _botaoRestaurar, _rotuloBackup, cabecalhoConfiguracoes,
-            abrirAoIniciar, rotuloFechar, radioMinimizar, radioEncerrar,
-            rotuloComportamento, _radioAvisarAtualizacao,
-            _radioAtualizarSozinho, nota, pasta, encerrar,
+            abrirAoIniciar, rotuloFechar, painelFechar,
+            rotuloComportamento, painelAtualizacao,
+            cabecalhoCopia, exportar, importar,
+            nota, pasta, encerrar,
         });
 
         janela.FormClosing += (_, e) =>
@@ -547,6 +562,102 @@ internal sealed class BandejaApp : ApplicationContext
                 ToolTipIcon.Warning);
     }
 
+    /// <summary>
+    /// Exporta as configurações num arquivo JSON legível (v0.8.0).
+    /// Avisa antes o que vai e o que fica de fora: os tokens dos
+    /// aparelhos vão (arquivo sensível), a senha do OBS e a
+    /// autorização do Spotify não.
+    /// </summary>
+    private void ExportarConfiguracoes()
+    {
+        var confirma = MessageBox.Show(
+            "Exportar as configurações do Bastidor num arquivo?\n\n" +
+            "Vai no arquivo: aparelhos pareados (com os tokens, para " +
+            "continuarem pareados ao importar), grade do Deck, " +
+            "preferências e o Client ID do Spotify.\n\n" +
+            "Não vai: a senha do OBS nem a autorização do Spotify " +
+            "(cifrada neste PC). Depois de importar, informe a senha " +
+            "do OBS e conecte o Spotify de novo, se usar.\n\n" +
+            "Como o arquivo contém os tokens, guarde ele como uma " +
+            "senha e não compartilhe.",
+            "Bastidor", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (confirma != DialogResult.Yes) return;
+
+        using var dialogo = new SaveFileDialog
+        {
+            Title = "Exportar configurações do Bastidor",
+            Filter = "Configurações do Bastidor (*.json)|*.json",
+            FileName =
+                $"bastidor-configuracoes-{DateTime.Now:yyyy-MM-dd}.json",
+            AddExtension = true,
+        };
+        if (dialogo.ShowDialog() != DialogResult.OK) return;
+
+        try
+        {
+            var resumo = ExportacaoConfiguracoes.Exportar(
+                dialogo.FileName, _pareamento, _deck, _preferencias,
+                _midia.Spotify);
+            MessageBox.Show(
+                $"Configurações exportadas: {resumo}.\n\n" +
+                $"Arquivo: {dialogo.FileName}",
+                "Bastidor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (InvalidOperationException ex)
+        {
+            MessageBox.Show(ex.Message, "Bastidor",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    /// <summary>
+    /// Importa um arquivo exportado, substituindo aparelhos, Deck e
+    /// preferências. A importação valida o arquivo e guarda backup
+    /// dos arquivos atuais antes de aplicar (ver
+    /// ExportacaoConfiguracoes); aparelho que sair da lista é
+    /// revogado na hora, e o Deck novo chega ao app conectado.
+    /// </summary>
+    private void ImportarConfiguracoes()
+    {
+        using var dialogo = new OpenFileDialog
+        {
+            Title = "Importar configurações do Bastidor",
+            Filter = "Configurações do Bastidor (*.json)|*.json",
+        };
+        if (dialogo.ShowDialog() != DialogResult.OK) return;
+
+        var confirma = MessageBox.Show(
+            "Importar as configurações deste arquivo?\n\n" +
+            "Aparelhos pareados, grade do Deck e preferências atuais " +
+            "serão substituídos pelos do arquivo. Aparelho que não " +
+            "estiver no arquivo perde o pareamento.\n\n" +
+            "Antes de aplicar, o Bastidor guarda uma cópia das " +
+            "configurações atuais para poder voltar atrás.",
+            "Bastidor", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (confirma != DialogResult.Yes) return;
+
+        try
+        {
+            var resultado = ExportacaoConfiguracoes.Importar(
+                dialogo.FileName, _pareamento, _deck, _preferencias,
+                _midia.Spotify);
+            _servidor.AvisarDeckMudou();
+            AtualizarJanelaPrincipal();
+            MessageBox.Show(
+                $"Configurações importadas: {resultado.Resumo}.\n\n" +
+                "Se usar OBS ou Spotify, informe a senha do OBS e " +
+                "conecte o Spotify de novo: eles não viajam no arquivo.\n\n" +
+                "Cópia das configurações anteriores guardada em:\n" +
+                resultado.PastaBackup,
+                "Bastidor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (InvalidOperationException ex)
+        {
+            MessageBox.Show(ex.Message, "Bastidor",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
     /// <summary>Cabeçalho de seção da janela principal.</summary>
     private static Label NovoCabecalho(string texto, int y) => new()
     {
@@ -565,6 +676,19 @@ internal sealed class BandejaApp : ApplicationContext
         ForeColor = Paleta.Texto,
         AutoSize = true,
         Location = new Point(24, y),
+    };
+
+    /// <summary>
+    /// Painel invisível que separa um grupo de rádios do outro: no
+    /// WinForms, rádios só se desligam entre si dentro do mesmo
+    /// container. Fundo igual ao da janela, sem borda — quem vê a
+    /// tela nem percebe que ele existe.
+    /// </summary>
+    private static Panel NovoPainelDeRadios(Point local) => new()
+    {
+        Location = local,
+        Size = new Size(532, 30),
+        BackColor = Paleta.Fundo,
     };
 
     /// <summary>Opção de escolha (radio) na paleta, fundo igual ao da janela.</summary>
@@ -587,37 +711,49 @@ internal sealed class BandejaApp : ApplicationContext
     /// </summary>
     private void OferecerLiberacao()
     {
-        if (_liberacaoEmAndamento || _servidor.EscutandoNaRede) return;
+        if (_liberacaoEmAndamento) return;
+        // Já liberado: o item continua no menu (v0.8.0) para refazer a
+        // liberação se a rede trocar de perfil ou a regra sumir. Nesse
+        // caso a janela explica a situação e não empurra o PIN depois.
+        var jaLiberado = _servidor.EscutandoNaRede;
 
         var janela = NovaJanela("Bastidor — liberar acesso da rede",
             new Size(460, 330));
         var texto = new Label
         {
-            Text =
-                "Para o aplicativo no celular alcançar este PC, o Windows " +
-                "precisa de uma liberação única:\n\n" +
-                $"• permitir o Bastidor escutar na porta {Configuracao.Porta};\n" +
-                "• abrir essa porta no firewall só para a rede Particular " +
-                "(a rede de casa).\n\n" +
-                "Ao clicar em \"Liberar agora\", o Windows vai pedir sua " +
-                "confirmação de administrador. É uma vez só: nas próximas " +
-                "aberturas o Bastidor já nasce liberado.",
+            Text = jaLiberado
+                ? "O acesso da rede já está liberado: o Bastidor está " +
+                  $"escutando na porta {Configuracao.Porta} para a rede " +
+                  "de casa.\n\n" +
+                  "Se o celular parou de alcançar o PC (a rede pode ter " +
+                  "mudado de Particular para Pública, por exemplo), " +
+                  "\"Liberar de novo\" refaz a liberação: o Windows vai " +
+                  "pedir sua confirmação de administrador."
+                : "Para o aplicativo no celular alcançar este PC, o Windows " +
+                  "precisa de uma liberação única:\n\n" +
+                  $"• permitir o Bastidor escutar na porta {Configuracao.Porta};\n" +
+                  "• abrir essa porta no firewall só para a rede Particular " +
+                  "(a rede de casa).\n\n" +
+                  "Ao clicar em \"Liberar agora\", o Windows vai pedir sua " +
+                  "confirmação de administrador. É uma vez só: nas próximas " +
+                  "aberturas o Bastidor já nasce liberado.",
             Font = new Font("Segoe UI", 11),
             Location = new Point(24, 24),
             Size = new Size(412, 190),
         };
-        var liberar = NovoBotao("Liberar agora", new Point(24, 232),
-            new Size(180, 40), ativo: true);
-        var agoraNao = NovoBotao("Agora não", new Point(220, 232),
-            new Size(140, 40), ativo: false);
+        var liberar = NovoBotao(jaLiberado ? "Liberar de novo" : "Liberar agora",
+            new Point(24, 232), new Size(180, 40), ativo: true);
+        var agoraNao = NovoBotao(jaLiberado ? "Fechar" : "Agora não",
+            new Point(220, 232), new Size(140, 40), ativo: false);
         liberar.Click += (_, _) =>
         {
             janela.Close();
-            PedirLiberacao();
+            PedirLiberacao(jaEstavaLiberado: jaLiberado);
         };
         agoraNao.Click += (_, _) =>
         {
             janela.Close();
+            if (jaLiberado) return;
             AvisarSemRede();
             MostrarPin();
         };
@@ -630,12 +766,20 @@ internal sealed class BandejaApp : ApplicationContext
     /// Lança a cópia elevada e fica de olho: quando a liberação vale,
     /// o servidor passa a escutar na rede sem reiniciar o agente.
     /// </summary>
-    private void PedirLiberacao()
+    private void PedirLiberacao(bool jaEstavaLiberado = false)
     {
         if (_liberacaoEmAndamento) return;
         var (resultado, processo) = LiberacaoDeRede.Solicitar();
         if (resultado != LiberacaoDeRede.ResultadoDoPedido.Lancado)
         {
+            if (jaEstavaLiberado)
+            {
+                _icone.ShowBalloonTip(5000, "Bastidor",
+                    "Não consegui refazer a liberação agora. O acesso " +
+                    "que já existia continua como estava.",
+                    ToolTipIcon.Warning);
+                return;
+            }
             AvisarSemRede();
             MostrarPin();
             return;
@@ -654,9 +798,11 @@ internal sealed class BandejaApp : ApplicationContext
                 _liberacaoEmAndamento = false;
                 processo?.Dispose();
                 _icone.ShowBalloonTip(5000, "Bastidor no ar",
-                    "Rede liberada. Agora é só parear o aparelho com o PIN.",
+                    jaEstavaLiberado
+                        ? "Liberação refeita. O celular já pode alcançar o PC."
+                        : "Rede liberada. Agora é só parear o aparelho com o PIN.",
                     ToolTipIcon.Info);
-                MostrarPin();
+                if (!jaEstavaLiberado) MostrarPin();
                 return;
             }
             // Cópia elevada já terminou e mesmo assim não liberou (ou
@@ -670,6 +816,14 @@ internal sealed class BandejaApp : ApplicationContext
                 processo?.Dispose();
                 Configuracao.RegistrarLog(
                     "liberação de rede não valeu; segue só neste PC");
+                if (jaEstavaLiberado)
+                {
+                    _icone.ShowBalloonTip(5000, "Bastidor",
+                        "Não consegui confirmar a liberação refeita. " +
+                        "Confere se a rede está como Particular no Windows.",
+                        ToolTipIcon.Warning);
+                    return;
+                }
                 AvisarSemRede();
                 MostrarPin();
             }

@@ -47,7 +47,7 @@ class ClienteBastidor {
     var ouvinte: Ouvinte? = null
 
     /** Versão instalada, para o "ola"; a tela preenche ao abrir. */
-    var versaoApp: String = "0.6.1"
+    var versaoApp: String = "0.8.0"
 
     private val principal = Handler(Looper.getMainLooper())
     private val http = OkHttpClient.Builder()
@@ -281,10 +281,19 @@ class ClienteBastidor {
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            LogDiagnostico.registrar(
+                "conexão", "o PC fechou a conexão (código $code)"
+            )
             principal.post { if (socket === webSocket) agendarReconexao() }
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            // Tipo do erro ajuda a diagnosticar; endereço e token, não.
+            LogDiagnostico.registrar(
+                "conexão",
+                "falha de conexão: ${t.javaClass.simpleName}" +
+                    (t.message?.let { " — $it" } ?: "")
+            )
             principal.post {
                 if (socket !== webSocket) return@post
                 if (pinPendente != null) {
@@ -321,6 +330,9 @@ class ClienteBastidor {
             "resposta" -> tratarResposta(mensagem)
             "nucleo.erro" -> {
                 val erro = mensagem.optString("erro", "")
+                if (erro.isNotBlank()) {
+                    LogDiagnostico.registrar("agente", erro)
+                }
                 if (erro.contains("token", ignoreCase = true)) {
                     tokenRecusado()
                 } else if (erro.isNotBlank()) {

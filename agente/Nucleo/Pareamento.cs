@@ -118,6 +118,28 @@ internal sealed class Pareamento
             return _aparelhos.Any(a => string.Equals(a.Token, token, StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// Substitui a lista inteira de aparelhos (importação de
+    /// configurações, v0.8.0). Quem estava pareado e não está na lista
+    /// nova é revogado na hora, inclusive se estiver conectado.
+    /// </summary>
+    public void SubstituirAparelhos(List<AparelhoPareado> novos)
+    {
+        List<string> revogados;
+        lock (_cadeado)
+        {
+            revogados = _aparelhos
+                .Where(atual => novos.All(novo => novo.Token != atual.Token))
+                .Select(atual => atual.Token)
+                .ToList();
+            _aparelhos.Clear();
+            _aparelhos.AddRange(novos);
+            Salvar();
+        }
+        foreach (var token in revogados)
+            AparelhoRevogado?.Invoke(token);
+    }
+
     /// <summary>Revoga um aparelho pelo token; quem estiver conectado com ele cai.</summary>
     public void Revogar(string token)
     {
