@@ -26,9 +26,13 @@ namespace Bastidor.Agente.Gaming;
 ///   Int32 508   marcha (negativa = ré, 0 = neutro)
 ///   float 948   velocidade (m/s; × 3,6 = km/h)
 ///   float 952   rpm
+///   float 992   pressão do ar dos freios (psi; ÷ 14,5038 = bar)
 ///   float 1000  combustível (litros)
+///   float 1024  temperatura da água do motor (°C)
 ///   float 1036..1052  danos 0..1 (motor, câmbio, cabine, chassi,
 ///                     rodas — vale o maior deles)
+///   float 1068  limite da via (m/s; × 3,6 = km/h; ≤ 0 = o jogo
+///               não informou limite)
 ///   byte 1566   freio de estacionamento
 ///   byte 1576   motor ligado
 ///   byte 1577   limpador
@@ -48,7 +52,8 @@ namespace Bastidor.Agente.Gaming;
 ///   avançados ao abrir o jogo) ou revisão incompatível. A mensagem
 ///   em "erro" orienta em português simples o que fazer.
 ///
-/// A leitura se repete sozinha (250 ms com o jogo rodando, mais
+/// A leitura se repete sozinha (100 ms com o jogo rodando, para o
+/// painel no celular ser fluido e os valores não pularem; mais
 /// espaçada com ele fechado/em erro, para não martelar) e o app só é
 /// avisado quando algo muda de forma relevante: velocidade arredondada
 /// para km/h inteiro, rpm para a dezena, e uma coalescência igual à
@@ -92,8 +97,11 @@ internal sealed class ModuloEts2 : IDisposable
     /// <summary>Nome do processo do jogo, para saber se ele está aberto/em foco.</summary>
     private const string ProcessoDoJogo = "eurotrucks2";
 
-    /// <summary>Ritmo de leitura com a telemetria ativa.</summary>
-    private static readonly TimeSpan LeituraNormal = TimeSpan.FromMilliseconds(250);
+    /// <summary>
+    /// Ritmo de leitura com a telemetria ativa: 100 ms para o painel
+    /// ser fluido (a 250 ms a velocidade pulava de 5 em 5 no celular).
+    /// </summary>
+    private static readonly TimeSpan LeituraNormal = TimeSpan.FromMilliseconds(100);
 
     /// <summary>Ritmo com o jogo aberto mas em erro (esperando o plugin/SDK).</summary>
     private static readonly TimeSpan LeituraEmErro = TimeSpan.FromMilliseconds(500);
@@ -101,11 +109,15 @@ internal sealed class ModuloEts2 : IDisposable
     /// <summary>Ritmo com o jogo fechado: só confere de vez em quando.</summary>
     private static readonly TimeSpan LeituraFechado = TimeSpan.FromMilliseconds(1000);
 
-    /// <summary>Tempo de silêncio antes de avisar o app (coalescência).</summary>
-    private static readonly TimeSpan SilencioDoAviso = TimeSpan.FromMilliseconds(150);
+    /// <summary>
+    /// Tempo de silêncio antes de avisar o app (coalescência): curto
+    /// (60 ms) para acompanhar a leitura de 100 ms sem atrasar o
+    /// painel; a assinatura continua evitando reenviar retrato igual.
+    /// </summary>
+    private static readonly TimeSpan SilencioDoAviso = TimeSpan.FromMilliseconds(60);
 
     /// <summary>Mesmo com mudança contínua, avisa pelo menos neste ritmo.</summary>
-    private static readonly TimeSpan AvisoMaximo = TimeSpan.FromMilliseconds(800);
+    private static readonly TimeSpan AvisoMaximo = TimeSpan.FromMilliseconds(300);
 
     /// <summary>Uma tecla do kit: código virtual + Alt? + estendida?</summary>
     private readonly record struct BotaoTecla(
@@ -229,6 +241,9 @@ internal sealed class ModuloEts2 : IDisposable
     private int _rpmMax;
     private double _combustivelPct;
     private double _danoPct;
+    private int? _limiteViaKmh; // null = jogo não informou limite
+    private double _temperaturaAguaC;
+    private double _pressaoArBar;
     private string _carga = "";
     private string _destino = "";
     private string _caminhao = "";
@@ -309,6 +324,11 @@ internal sealed class ModuloEts2 : IDisposable
                 ["rpmMax"] = _rpmMax,
                 ["combustivelPct"] = _combustivelPct,
                 ["danoPct"] = _danoPct,
+                ["limiteViaKmh"] = _limiteViaKmh is null
+                    ? null
+                    : JsonValue.Create(_limiteViaKmh.Value),
+                ["temperaturaAguaC"] = _temperaturaAguaC,
+                ["pressaoArBar"] = _pressaoArBar,
                 ["carga"] = _carga,
                 ["destino"] = _destino,
                 ["caminhao"] = _caminhao,
@@ -603,7 +623,7 @@ internal sealed class ModuloEts2 : IDisposable
     /// </summary>
     private TimeSpan LerAgora()
     {
-        // Vigia dos botões segurados roda junto da leitura (250 ms
+        // Vigia dos botões segurados roda junto da leitura (100 ms
         // com o jogo aberto): foco perdido ou teto vencido solta.
         VerificarSegurados();
         lock (_cadeado) _ultimaLeitura = DateTime.Now;
@@ -680,6 +700,10 @@ internal sealed class ModuloEts2 : IDisposable
             Math.Max(Numero(1044), Math.Max(Numero(1048), Numero(1052))));
         var marca = Texto(bytes, 2364);
         var modelo = Texto(bytes, 2492);
+        // Painel do caminhão: temperatura e limite passam por
+        // conferência de sanidade antes de ir para o app (abaixo).
+        var temperaturaAgua = Numero(1024);
+        var limiteViaKmh = Numero(1068) * 3.6;
 
         lock (_cadeado)
         {
@@ -695,6 +719,21 @@ internal sealed class ModuloEts2 : IDisposable
                 ? Math.Round(Math.Clamp(combustivel / capacidade, 0f, 1f) * 100, 1)
                 : 0;
             _danoPct = Math.Round(Math.Clamp(dano, 0f, 1f) * 100, 1);
+            // Limite da via só vai quando o jogo informa um valor
+            // plausível; sem limite (≤ 0 ou acima de 200 km/h) vai
+            // null, sem inventar número para o painel.
+            _limiteViaKmh = limiteViaKmh > 0 && limiteViaKmh <= 200
+                ? (int)Math.Round(limiteViaKmh)
+                : null;
+            // Temperatura absurda (memória ainda inicializando)
+            // vira zero, igual aos outros valores não finitos.
+            _temperaturaAguaC = temperaturaAgua >= -50f
+                                && temperaturaAgua <= 200f
+                ? Math.Round(temperaturaAgua, 1)
+                : 0;
+            // Pressão do ar vem em psi no SDK; o painel mostra bar.
+            _pressaoArBar = Math.Round(
+                Math.Max(Numero(992) / 14.5038, 0), 1);
             _carga = Texto(bytes, 2620);
             _destino = Texto(bytes, 2748);
             _caminhao = $"{marca} {modelo}".Trim();
@@ -797,6 +836,9 @@ internal sealed class ModuloEts2 : IDisposable
             _rpmMax = 0;
             _combustivelPct = 0;
             _danoPct = 0;
+            _limiteViaKmh = null;
+            _temperaturaAguaC = 0;
+            _pressaoArBar = 0;
             _carga = "";
             _destino = "";
             _caminhao = "";

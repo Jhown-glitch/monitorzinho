@@ -161,9 +161,10 @@ com o jogo nem com o plugin. Módulo aditivo: entra no `ola` e no
 `nucleo.estado` como `gaming`, sem mudar a versão do protocolo.
 
 - `gaming.estado` — agente → app, no retrato inicial e quando muda
-  de forma relevante (velocidade em km/h inteiro, rpm na dezena,
-  avisos coalescidos — no máximo ~1 por segundo com o caminhão
-  andando); o app também pode pedir mandando
+  de forma relevante (velocidade em km/h inteiro, rpm na dezena;
+  leitura a cada 100 ms e avisos coalescidos em 60 ms, até ~10 por
+  segundo com o caminhão andando e os valores mudando — retrato
+  igual ao anterior não é reenviado); o app também pode pedir mandando
   `{"tipo": "gaming.estado"}`, e aí o agente lê a telemetria na hora
   antes de responder.
 
@@ -172,7 +173,8 @@ com o jogo nem com o plugin. Módulo aditivo: entra no `ola` e no
     "conectado": true, "estado": "ok", "jogoRodando": true,
     "pausado": false, "velocidadeKmh": 82, "marcha": 12,
     "rpm": 1450, "rpmMax": 2500, "combustivelPct": 63.5,
-    "danoPct": 2.0, "carga": "Eletrônicos", "destino": "Berlim",
+    "danoPct": 2.0, "limiteViaKmh": 80, "temperaturaAguaC": 86.0,
+    "pressaoArBar": 8.6, "carga": "Eletrônicos", "destino": "Berlim",
     "caminhao": "Scania S", "motor": true,
     "freioEstacionamento": false, "limpador": false,
     "setaEsquerda": false, "setaDireita": true, "luzes": 2,
@@ -184,7 +186,8 @@ com o jogo nem com o plugin. Módulo aditivo: entra no `ola` e no
     carregou, SDK inativo por falta de aceitar o aviso de recursos
     avançados ao abrir o jogo, ou revisão do plugin incompatível),
     com a orientação em `erro`, em português simples. Sem telemetria,
-    `conectado` é falso, os números vêm zerados e os textos vazios —
+    `conectado` é falso, os números vêm zerados (`limiteViaKmh`
+    nulo) e os textos vazios —
     o resto do Bastidor segue funcionando. `jogoRodando` diz se o
     processo do jogo está aberto, mesmo em `erro`.
   - `velocidadeKmh` inteiro (negativo de ré), `marcha` (negativa =
@@ -193,6 +196,11 @@ com o jogo nem com o plugin. Módulo aditivo: entra no `ola` e no
     câmbio, cabine, chassi e rodas), `luzes` de 0 a 3 (0 apagado,
     1 lanterna, 2 farol baixo, 3 farol alto), `carga`/`destino`/
     `caminhao` texto (pode vir vazio).
+  - `limiteViaKmh` inteiro: limite de velocidade da via; `null` =
+    o jogo não informou limite (sem inventar número).
+  - `temperaturaAguaC`: temperatura da água do motor, em °C, com
+    uma casa.
+  - `pressaoArBar`: pressão do ar dos freios, em bar, com uma casa.
 - `gaming.botao` — comando, `dados {"botao": "farol"}`: aperta a
   tecla combinada pelo scan code, segurando ~150 ms (Alt = combinação
   com Alt). Kit completo aprovado pelo Davi sobre o perfil "Jhown"

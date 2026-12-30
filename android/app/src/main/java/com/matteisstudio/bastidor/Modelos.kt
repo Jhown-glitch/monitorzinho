@@ -120,6 +120,16 @@ data class EstadoGaming(
     /** Combustível e dano de 0 a 100. */
     val combustivelPct: Double = 0.0,
     val danoPct: Double = 0.0,
+    /**
+     * Limite de velocidade da via, em km/h. Nulo quando o agente não
+     * sabe (fora de estrada, sem rota ou agente antigo sem o campo):
+     * a plaquinha do painel mostra "—" em vez de inventar um número.
+     */
+    val limiteViaKmh: Int? = null,
+    /** Temperatura da água do motor, em °C (mostrador 40–120). */
+    val temperaturaAguaC: Double = 0.0,
+    /** Pressão do ar dos freios, em bar (mostrador 0–12). */
+    val pressaoArBar: Double = 0.0,
     /** Carga, destino e caminhão, quando o agente souber. */
     val carga: String? = null,
     val destino: String? = null,

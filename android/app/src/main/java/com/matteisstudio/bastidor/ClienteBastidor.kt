@@ -12,6 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
 
 /**
  * Cliente WebSocket do Bastidor: fala o protocolo com o agente do PC.
@@ -46,7 +47,7 @@ class ClienteBastidor {
     var ouvinte: Ouvinte? = null
 
     /** Versão instalada, para o "ola"; a tela preenche ao abrir. */
-    var versaoApp: String = "0.5.0"
+    var versaoApp: String = "0.6.0"
 
     private val principal = Handler(Looper.getMainLooper())
     private val http = OkHttpClient.Builder()
@@ -484,6 +485,12 @@ class ClienteBastidor {
             rpmMax = numeroOuZero(dados, "rpmMax").coerceAtLeast(0.0),
             combustivelPct = numeroOuZero(dados, "combustivelPct").coerceIn(0.0, 100.0),
             danoPct = numeroOuZero(dados, "danoPct").coerceIn(0.0, 100.0),
+            limiteViaKmh = lerLimiteVia(dados),
+            // Faixas generosas só para um valor estranho não virar
+            // agulha girando para fora do mostrador.
+            temperaturaAguaC = numeroOuZero(dados, "temperaturaAguaC")
+                .coerceIn(-50.0, 200.0),
+            pressaoArBar = numeroOuZero(dados, "pressaoArBar").coerceAtLeast(0.0),
             carga = textoOuNulo(dados, "carga"),
             destino = textoOuNulo(dados, "destino"),
             caminhao = textoOuNulo(dados, "caminhao"),
@@ -496,6 +503,17 @@ class ClienteBastidor {
             erro = textoOuNulo(dados, "erro"),
             recebido = true
         )
+    }
+
+    /**
+     * Limite da via em km/h. Ausente, nulo ou zero/negativo quer dizer
+     * "o agente não sabe" e vira nulo (a plaquinha mostra "—"), nunca
+     * um limite inventado. Aceita inteiro ou fracionário, como o resto.
+     */
+    private fun lerLimiteVia(dados: JSONObject): Int? {
+        if (dados.isNull("limiteViaKmh")) return null
+        val valor = numeroOuZero(dados, "limiteViaKmh")
+        return if (valor <= 0.0) null else valor.roundToInt()
     }
 
     /** Número que pode vir inteiro, fracionário ou nem vir: vira Double. */

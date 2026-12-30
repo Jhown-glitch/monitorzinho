@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -118,7 +117,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -126,8 +124,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Cabeçalho comum das telas: nome do app e subtítulo. */
@@ -1112,8 +1108,9 @@ private fun botaoGamingAtivo(id: String, gaming: EstadoGaming): Boolean =
  * de `gaming.estado` / `gaming.botao`.
  *
  * Sem telemetria, mostra a ajuda para instalar o plugin no jogo.
- * Com telemetria, mostra velocidade/marcha/RPM/combustível/dano,
- * selos do que está ligado e a grade. Buzina, buzina a ar, sinal
+ * Com telemetria, mostra o painel do caminhão (relógios, marcha,
+ * limite da via, luzes), dano/carga num cartão discreto e a grade.
+ * Buzina, buzina a ar, sinal
  * de luz e freio do reboque são de segurar: ficam apertados
  * enquanto o dedo estiver no botão. Organizar a grade é pelo
  * botão "Editar" (segurar não edita mais, para não brigar com os
@@ -1144,10 +1141,6 @@ private fun AbaGaming(
     val vibracao = LocalHapticFeedback.current
     // Botões de segurar com o dedo em cima agora (destaque na grade).
     var segurando by remember { mutableStateOf<Set<String>>(emptySet()) }
-    // Tela de tablet (a partir de ~600dp de largura) ganha os selos
-    // espaçados de sempre; no celular eles são uma fileira discreta
-    // de altura fixa, que nunca empurra o layout ao acender/apagar.
-    val telaGrande = LocalConfiguration.current.screenWidthDp >= 600
 
     // Saiu da aba/app com o dedo num botão de segurar: solta tudo.
     // (Se a conexão cair, o agente também solta sozinho.)
@@ -1252,185 +1245,44 @@ private fun AbaGaming(
             Text(erro, color = MaterialTheme.colorScheme.error)
         }
 
-        // Selos do que está ligado agora (pausado, motor, freio de
-        // mão, setas/alerta e nível das luzes), só quando ativos.
-        val selos = mutableListOf<Pair<String, Color>>()
-        if (gaming.pausado) selos += "PAUSADO" to Paleta.Perigo
-        if (gaming.motor) selos += "MOTOR LIGADO" to Paleta.Ligado
-        if (gaming.freioEstacionamento) {
-            selos += "FREIO DE MÃO" to Paleta.Perigo
-        }
-        when {
-            gaming.setaEsquerda && gaming.setaDireita ->
-                selos += "PISCA-ALERTA" to Paleta.Aviso
-            gaming.setaEsquerda -> selos += "SETA ESQUERDA" to Paleta.Aviso
-            gaming.setaDireita -> selos += "SETA DIREITA" to Paleta.Aviso
-        }
-        when (gaming.luzes) {
-            1 -> selos += "LANTERNA" to Paleta.Informacao
-            2 -> selos += "FAROL BAIXO" to Paleta.Informacao
-            3 -> selos += "FAROL ALTO" to Paleta.Informacao
-        }
-        if (telaGrande) {
-            // Tablet: selos espaçados, como sempre foi.
-            if (selos.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
-                selos.chunked(2).forEach { linha ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(bottom = 10.dp)
-                    ) {
-                        linha.forEach { (texto, cor) -> SeloEstado(texto, cor) }
-                    }
-                }
-            }
-        } else {
-            // Celular: fileira discreta de altura FIXA, sempre
-            // presente — selo acendendo (seta!) ou apagando nunca
-            // move o resto da tela. Se não couber, rola de lado.
-            Spacer(Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(30.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.horizontalScroll(rememberScrollState())
-                ) {
-                    selos.forEach { (texto, cor) ->
-                        SeloEstado(texto, cor, compacto = true)
-                    }
-                }
-            }
-        }
+        // Painel do caminhão: relógios, marcha, limite da via,
+        // luzes e mostradores pequenos (ver PainelCaminhao.kt).
+        Spacer(Modifier.height(14.dp))
+        PainelCaminhao(gaming)
 
-        // --------------------------------------------------------------
-        // Telemetria em destaque: velocidade, marcha, RPM, tanque, dano.
-        // --------------------------------------------------------------
-        Spacer(Modifier.height(8.dp))
+        // O que o painel não mostra, num cartão discreto embaixo:
+        // dano e, quando o agente souber, caminhão/carga/destino.
+        Spacer(Modifier.height(12.dp))
         Card(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
             ),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            // De ré a velocidade vem negativa; o painel
-                            // mostra o módulo, e a marcha "R" avisa.
-                            text = "${abs(gaming.velocidadeKmh).roundToInt()}",
-                            fontSize = 64.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            "km/h",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = gaming.marcha.ifBlank { "—" },
-                            fontSize = 44.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "marcha",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
-                Row(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "RPM",
+                        "Dano",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        if (gaming.rpmMax > 0)
-                            "${formatarRpm(gaming.rpm)} / ${formatarRpm(gaming.rpmMax)}"
-                        else formatarRpm(gaming.rpm)
+                        text = "${gaming.danoPct.roundToInt()}%",
+                        fontWeight = FontWeight.Bold,
+                        color = if (gaming.danoPct >= 50.0)
+                            MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurface
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                val fracaoRpm = if (gaming.rpmMax > 0)
-                    (gaming.rpm / gaming.rpmMax).toFloat().coerceIn(0f, 1f)
-                else 0f
-                LinearProgressIndicator(
-                    progress = { fracaoRpm },
-                    // Perto do limite, a barra avisa em vermelho.
-                    color = if (fracaoRpm >= 0.85f)
-                        MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(50))
-                )
-
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                "Combustível",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text("${gaming.combustivelPct.roundToInt()}%")
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = {
-                                (gaming.combustivelPct / 100.0)
-                                    .toFloat().coerceIn(0f, 1f)
-                            },
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(50))
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                "Dano",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text("${gaming.danoPct.roundToInt()}%")
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = {
-                                (gaming.danoPct / 100.0)
-                                    .toFloat().coerceIn(0f, 1f)
-                            },
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(50))
-                        )
-                    }
-                }
-
-                // Caminhão, carga e destino, quando o agente souber.
                 val linhasInfo = listOfNotNull(
                     gaming.caminhao?.let { "Caminhão" to it },
                     gaming.carga?.let { "Carga" to it },
                     gaming.destino?.let { "Destino" to it }
                 )
                 if (linhasInfo.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(8.dp))
                     linhasInfo.forEach { (rotulo, valor) ->
                         Row(modifier = Modifier.padding(bottom = 4.dp)) {
                             Text(
@@ -1703,10 +1555,6 @@ private fun AjudaGaming(gaming: EstadoGaming, aoPedirEstado: () -> Unit) {
         Text("Verificar de novo")
     }
 }
-
-/** RPM com separador de milhar: 1450 vira "1.450". */
-private fun formatarRpm(rpm: Double): String =
-    String.format(Locale("pt", "BR"), "%,d", rpm.roundToInt())
 
 /** Ajuda curta quando o OBS não está conectado. */
 @Composable
