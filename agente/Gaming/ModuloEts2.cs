@@ -204,12 +204,22 @@ internal sealed class ModuloEts2 : IDisposable
 
     /// <summary>
     /// Botões de segurar: ficam apertados enquanto o dedo estiver
-    /// no celular (buzinas, sinal de luz e freio do reboque fazem
-    /// sentido assim; o resto é toque).
+    /// no celular, igual segurar a tecla no jogo (buzinas, sinal de
+    /// luz, freio do reboque, suspensões sobe/desce, vidros,
+    /// persianas e deslizar eixo; o reset da suspensão e o resto
+    /// continuam toque).
     /// </summary>
     private static readonly HashSet<string> BotoesDeSegurar = new()
     {
         "buzina", "buzinaAr", "sinalLuz", "freioReboque",
+        "suspDianteiraSobe", "suspDianteiraDesce",
+        "suspTraseiraSobe", "suspTraseiraDesce",
+        "suspReboqueSobe", "suspReboqueDesce",
+        "janelaEsquerdaAbre", "janelaEsquerdaFecha",
+        "janelaDireitaAbre", "janelaDireitaFecha",
+        "persianaEsquerdaSobe", "persianaEsquerdaDesce",
+        "persianaDireitaSobe", "persianaDireitaDesce",
+        "deslizarEixoFrente", "deslizarEixoTras",
     };
 
     /// <summary>

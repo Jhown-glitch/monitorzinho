@@ -1035,15 +1035,15 @@ private val BOTOES_GAMING_PADRAO = listOf(
     BotaoGamingInfo("eixoReboque", "Eixo do reboque", Icons.Filled.Height, "Suspensão e eixos"),
     BotaoGamingInfo("diferencial", "Diferencial", Icons.Filled.Tune, "Suspensão e eixos"),
     BotaoGamingInfo("modoPotencia", "Modo potência", Icons.Filled.Bolt, "Suspensão e eixos"),
-    BotaoGamingInfo("suspDianteiraSobe", "Susp. dianteira ↑", Icons.Filled.ArrowUpward, "Suspensão e eixos"),
-    BotaoGamingInfo("suspDianteiraDesce", "Susp. dianteira ↓", Icons.Filled.ArrowDownward, "Suspensão e eixos"),
-    BotaoGamingInfo("suspTraseiraSobe", "Susp. traseira ↑", Icons.Filled.ArrowUpward, "Suspensão e eixos"),
-    BotaoGamingInfo("suspTraseiraDesce", "Susp. traseira ↓", Icons.Filled.ArrowDownward, "Suspensão e eixos"),
+    BotaoGamingInfo("suspDianteiraSobe", "Susp. dianteira ↑", Icons.Filled.ArrowUpward, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("suspDianteiraDesce", "Susp. dianteira ↓", Icons.Filled.ArrowDownward, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("suspTraseiraSobe", "Susp. traseira ↑", Icons.Filled.ArrowUpward, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("suspTraseiraDesce", "Susp. traseira ↓", Icons.Filled.ArrowDownward, "Suspensão e eixos", segurar = true),
     BotaoGamingInfo("suspensaoReset", "Suspensão reset", Icons.Filled.Replay, "Suspensão e eixos"),
-    BotaoGamingInfo("suspReboqueSobe", "Susp. reboque ↑", Icons.Filled.ArrowUpward, "Suspensão e eixos"),
-    BotaoGamingInfo("suspReboqueDesce", "Susp. reboque ↓", Icons.Filled.ArrowDownward, "Suspensão e eixos"),
-    BotaoGamingInfo("deslizarEixoFrente", "Deslizar eixo →", Icons.Filled.ArrowForward, "Suspensão e eixos"),
-    BotaoGamingInfo("deslizarEixoTras", "Deslizar eixo ←", Icons.Filled.ArrowBack, "Suspensão e eixos"),
+    BotaoGamingInfo("suspReboqueSobe", "Susp. reboque ↑", Icons.Filled.ArrowUpward, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("suspReboqueDesce", "Susp. reboque ↓", Icons.Filled.ArrowDownward, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("deslizarEixoFrente", "Deslizar eixo →", Icons.Filled.ArrowForward, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("deslizarEixoTras", "Deslizar eixo ←", Icons.Filled.ArrowBack, "Suspensão e eixos", segurar = true),
     // Cruzeiro (pilotoAutomatico é o id antigo do cruzeiro)
     BotaoGamingInfo("pilotoAutomatico", "Cruzeiro", Icons.Filled.Navigation, "Cruzeiro"),
     BotaoGamingInfo("cruzeiroMais", "Cruzeiro +", Icons.Filled.Add, "Cruzeiro"),
@@ -1057,14 +1057,14 @@ private val BOTOES_GAMING_PADRAO = listOf(
     BotaoGamingInfo("engatar", "Engatar", Icons.Filled.Link, "Cabine"),
     BotaoGamingInfo("limpador", "Limpador", Icons.Filled.Opacity, "Cabine"),
     BotaoGamingInfo("limpadorAtras", "Limpador atrás", Icons.Filled.Undo, "Cabine"),
-    BotaoGamingInfo("janelaEsquerdaAbre", "Janela esq. abre", Icons.Filled.ArrowUpward, "Cabine"),
-    BotaoGamingInfo("janelaEsquerdaFecha", "Janela esq. fecha", Icons.Filled.ArrowDownward, "Cabine"),
-    BotaoGamingInfo("janelaDireitaAbre", "Janela dir. abre", Icons.Filled.ArrowUpward, "Cabine"),
-    BotaoGamingInfo("janelaDireitaFecha", "Janela dir. fecha", Icons.Filled.ArrowDownward, "Cabine"),
-    BotaoGamingInfo("persianaEsquerdaSobe", "Persiana esq. ↑", Icons.Filled.ArrowUpward, "Cabine"),
-    BotaoGamingInfo("persianaEsquerdaDesce", "Persiana esq. ↓", Icons.Filled.ArrowDownward, "Cabine"),
-    BotaoGamingInfo("persianaDireitaSobe", "Persiana dir. ↑", Icons.Filled.ArrowUpward, "Cabine"),
-    BotaoGamingInfo("persianaDireitaDesce", "Persiana dir. ↓", Icons.Filled.ArrowDownward, "Cabine"),
+    BotaoGamingInfo("janelaEsquerdaAbre", "Janela esq. abre", Icons.Filled.ArrowUpward, "Cabine", segurar = true),
+    BotaoGamingInfo("janelaEsquerdaFecha", "Janela esq. fecha", Icons.Filled.ArrowDownward, "Cabine", segurar = true),
+    BotaoGamingInfo("janelaDireitaAbre", "Janela dir. abre", Icons.Filled.ArrowUpward, "Cabine", segurar = true),
+    BotaoGamingInfo("janelaDireitaFecha", "Janela dir. fecha", Icons.Filled.ArrowDownward, "Cabine", segurar = true),
+    BotaoGamingInfo("persianaEsquerdaSobe", "Persiana esq. ↑", Icons.Filled.ArrowUpward, "Cabine", segurar = true),
+    BotaoGamingInfo("persianaEsquerdaDesce", "Persiana esq. ↓", Icons.Filled.ArrowDownward, "Cabine", segurar = true),
+    BotaoGamingInfo("persianaDireitaSobe", "Persiana dir. ↑", Icons.Filled.ArrowUpward, "Cabine", segurar = true),
+    BotaoGamingInfo("persianaDireitaDesce", "Persiana dir. ↓", Icons.Filled.ArrowDownward, "Cabine", segurar = true),
     BotaoGamingInfo("portas", "Portas", Icons.Filled.Lock, "Cabine")
 )
 
@@ -1110,8 +1110,9 @@ private fun botaoGamingAtivo(id: String, gaming: EstadoGaming): Boolean =
  * Sem telemetria, mostra a ajuda para instalar o plugin no jogo.
  * Com telemetria, mostra o painel do caminhão (relógios, marcha,
  * limite da via, luzes), dano/carga num cartão discreto e a grade.
- * Buzina, buzina a ar, sinal
- * de luz e freio do reboque são de segurar: ficam apertados
+ * Buzina, buzina a ar, sinal de luz, freio do reboque,
+ * suspensões sobe/desce, vidros, persianas e deslizar eixo são
+ * de segurar: ficam apertados
  * enquanto o dedo estiver no botão. Organizar a grade é pelo
  * botão "Editar" (segurar não edita mais, para não brigar com os
  * botões de segurar): setas movem o botão na grade e o olho
@@ -1334,8 +1335,9 @@ private fun AbaGaming(
                 "Setas movem o botão na grade; o olho oculta ou exibe. " +
                     "Fica guardado neste aparelho."
             else
-                "Toque para apertar no jogo. Buzina, sinal de luz e freio " +
-                    "do reboque ficam apertados enquanto você segurar. " +
+                "Toque para apertar no jogo. Buzina, sinal de luz, freio " +
+                    "do reboque, suspensões, vidros, persianas e deslizar " +
+                    "eixo ficam apertados enquanto você segurar. " +
                     "Para organizar a grade, toque em Editar.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp

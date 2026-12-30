@@ -47,7 +47,7 @@ class ClienteBastidor {
     var ouvinte: Ouvinte? = null
 
     /** Versão instalada, para o "ola"; a tela preenche ao abrir. */
-    var versaoApp: String = "0.6.0"
+    var versaoApp: String = "0.6.1"
 
     private val principal = Handler(Looper.getMainLooper())
     private val http = OkHttpClient.Builder()
@@ -588,7 +588,15 @@ class ClienteBastidor {
 
         /** Botões de segurar de `gaming.botao` (ação apertar/soltar). */
         val BOTOES_GAMING_SEGURAR = setOf(
-            "buzina", "buzinaAr", "sinalLuz", "freioReboque"
+            "buzina", "buzinaAr", "sinalLuz", "freioReboque",
+            "suspDianteiraSobe", "suspDianteiraDesce",
+            "suspTraseiraSobe", "suspTraseiraDesce",
+            "suspReboqueSobe", "suspReboqueDesce",
+            "janelaEsquerdaAbre", "janelaEsquerdaFecha",
+            "janelaDireitaAbre", "janelaDireitaFecha",
+            "persianaEsquerdaSobe", "persianaEsquerdaDesce",
+            "persianaDireitaSobe", "persianaDireitaDesce",
+            "deslizarEixoFrente", "deslizarEixoTras"
         )
     }
 }
