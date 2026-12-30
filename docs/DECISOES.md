@@ -123,3 +123,5 @@ aqui no mesmo commit em que passa a valer.
 4. Quem já tem o Bastidor recebe o aviso na próxima conferência (ao
    abrir, em até 6 horas, ou no botão manual) e atualiza com um
    clique/toque. Tag fora do formato `vX.Y.Z` não publica nada.
+
+- **2026-12-30 — Paleta "Noite calma" (v0.5.0):** fundo #101820, superfície #1C2733, principal #7FA8C9, texto #E8EEF2, secundário #A7B6C2, ligado #8FC1A9, perigo #D29A9A, aviso #D8C58F, informação #93B8D4, botão ativo #3E6B8F, inativo #1C2733. Escura para não cegar no escuro, sem brilho excessivo; substitui o roxo como identidade por enquanto. Tema centralizado no Android (Tema.kt) e no agente (Nucleo/Paleta.cs).

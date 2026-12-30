@@ -46,7 +46,7 @@ class ClienteBastidor {
     var ouvinte: Ouvinte? = null
 
     /** Versão instalada, para o "ola"; a tela preenche ao abrir. */
-    var versaoApp: String = "0.3.2"
+    var versaoApp: String = "0.5.0"
 
     private val principal = Handler(Looper.getMainLooper())
     private val http = OkHttpClient.Builder()

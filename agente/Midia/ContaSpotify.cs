@@ -241,11 +241,21 @@ internal sealed class ContaSpotify : IDisposable
             var codigo = consulta["code"];
             var erro = consulta["error"];
 
-            var pagina = codigo is not null && consulta["state"] == estado
-                ? "<h1>Spotify conectado ao Bastidor 💜</h1><p>Pode fechar esta aba.</p>"
+            // Página de retorno na paleta "Noite calma" (Nucleo/Paleta.cs):
+            // nada de aba branca cegando no meio do login à noite.
+            var conectou = codigo is not null && consulta["state"] == estado;
+            var pagina = conectou
+                ? "<h1>Spotify conectado ao Bastidor</h1><p>Pode fechar esta aba.</p>"
                 : "<h1>Não conectou</h1><p>Fecha esta aba e tenta de novo pelo Bastidor.</p>";
+            var estilo =
+                $"body{{background:{Paleta.Hex(Paleta.Fundo)};" +
+                $"color:{Paleta.Hex(Paleta.Texto)};" +
+                "font-family:'Segoe UI',sans-serif;text-align:center;" +
+                "margin-top:18vh}" +
+                $"h1{{color:{Paleta.Hex(conectou ? Paleta.Ligado : Paleta.Aviso)}}}";
             var bytes = Encoding.UTF8.GetBytes(
-                $"<!doctype html><meta charset=utf-8><title>Bastidor</title>{pagina}");
+                "<!doctype html><meta charset=utf-8><title>Bastidor</title>" +
+                $"<style>{estilo}</style>{pagina}");
             contexto.Response.ContentType = "text/html; charset=utf-8";
             contexto.Response.ContentLength64 = bytes.Length;
             await contexto.Response.OutputStream.WriteAsync(bytes, limite.Token);

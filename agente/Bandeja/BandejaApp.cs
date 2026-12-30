@@ -9,8 +9,10 @@ using Bastidor.Agente.Streamer;
 namespace Bastidor.Agente.Bandeja;
 
 /// <summary>
-/// O agente morando na bandeja do Windows: ícone roxo perto do relógio,
-/// menu com parear/revogar/configurações/sair, e os módulos rodando atrás.
+/// O agente morando na bandeja do Windows: ícone azul-noite perto do
+/// relógio, menu com parear/revogar/configurações/sair, e os módulos
+/// rodando atrás. Todas as cores vêm da paleta "Noite calma"
+/// (Nucleo/Paleta.cs); aqui só se decide onde cada cor entra.
 /// </summary>
 internal sealed class BandejaApp : ApplicationContext
 {
@@ -94,7 +96,16 @@ internal sealed class BandejaApp : ApplicationContext
 
     private ContextMenuStrip MontarMenu()
     {
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip
+        {
+            BackColor = Paleta.Superficie,
+            ForeColor = Paleta.Texto,
+            Renderer = new RenderizadorDoMenu(),
+            // Sem ícones nem marcas de seleção: some a faixa vazia da
+            // esquerda e o menu fica só com o texto.
+            ShowImageMargin = false,
+            ShowCheckMargin = false,
+        };
 
         var parear = new ToolStripMenuItem("Parear aparelho…");
         parear.Click += (_, _) => MostrarPin();
@@ -159,6 +170,9 @@ internal sealed class BandejaApp : ApplicationContext
         {
             Visible = false,
             Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            // O renderizador lê esta marca e pinta o item de
+            // informação (azul suave) em vez do texto comum.
+            Tag = "informacao",
         };
         _itemAtualizacao.Click += (_, _) => ConfirmarAtualizacao();
         menu.Items.Add(_itemAtualizacao);
@@ -200,18 +214,8 @@ internal sealed class BandejaApp : ApplicationContext
     {
         if (_liberacaoEmAndamento || _servidor.EscutandoNaRede) return;
 
-        var janela = new Form
-        {
-            Text = "Bastidor — liberar acesso da rede",
-            Size = new Size(460, 330),
-            StartPosition = FormStartPosition.CenterScreen,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false,
-            MinimizeBox = false,
-            BackColor = Color.FromArgb(0x0D, 0x0A, 0x14),
-            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
-            TopMost = true,
-        };
+        var janela = NovaJanela("Bastidor — liberar acesso da rede",
+            new Size(460, 330));
         var texto = new Label
         {
             Text =
@@ -227,26 +231,10 @@ internal sealed class BandejaApp : ApplicationContext
             Location = new Point(24, 24),
             Size = new Size(412, 190),
         };
-        var liberar = new Button
-        {
-            Text = "Liberar agora",
-            Font = new Font("Segoe UI", 11, FontStyle.Bold),
-            Location = new Point(24, 232),
-            Size = new Size(180, 40),
-            BackColor = Color.FromArgb(0x8B, 0x5C, 0xF6),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-        };
-        var agoraNao = new Button
-        {
-            Text = "Agora não",
-            Font = new Font("Segoe UI", 11),
-            Location = new Point(220, 232),
-            Size = new Size(140, 40),
-            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
-            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
-            FlatStyle = FlatStyle.Flat,
-        };
+        var liberar = NovoBotao("Liberar agora", new Point(24, 232),
+            new Size(180, 40), ativo: true);
+        var agoraNao = NovoBotao("Agora não", new Point(220, 232),
+            new Size(140, 40), ativo: false);
         liberar.Click += (_, _) =>
         {
             janela.Close();
@@ -325,26 +313,16 @@ internal sealed class BandejaApp : ApplicationContext
     }
 
     /// <summary>
-    /// Gera um PIN novo e mostra a janelinha escura com roxo: PIN grande,
-    /// endereço do PC e contagem regressiva dos 5 minutos.
+    /// Gera um PIN novo e mostra a janelinha "Noite calma": PIN grande
+    /// na cor principal, endereço do PC e contagem dos 5 minutos.
     /// </summary>
     private void MostrarPin()
     {
         var (pin, expiraEm) = _pareamento.GerarPin();
         _janelaPin?.Close();
 
-        var janela = new Form
-        {
-            Text = "Bastidor — parear aparelho",
-            Size = new Size(420, 320),
-            StartPosition = FormStartPosition.CenterScreen,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false,
-            MinimizeBox = false,
-            BackColor = Color.FromArgb(0x0D, 0x0A, 0x14),
-            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
-            TopMost = true,
-        };
+        var janela = NovaJanela("Bastidor — parear aparelho",
+            new Size(420, 320));
 
         var titulo = new Label
         {
@@ -357,7 +335,7 @@ internal sealed class BandejaApp : ApplicationContext
         {
             Text = pin,
             Font = new Font("Segoe UI", 48, FontStyle.Bold),
-            ForeColor = Color.FromArgb(0xC4, 0xA6, 0xFF),
+            ForeColor = Paleta.Principal,
             AutoSize = true,
             Location = new Point(24, 58),
         };
@@ -368,13 +346,14 @@ internal sealed class BandejaApp : ApplicationContext
                 ? $"PC: {Configuracao.NomeDoPc}\nEndereço: {enderecos[0]}:{Configuracao.Porta}"
                 : $"PC: {Configuracao.NomeDoPc} · porta {Configuracao.Porta}",
             Font = new Font("Segoe UI", 11),
+            ForeColor = Paleta.TextoSecundario,
             AutoSize = true,
             Location = new Point(24, 168),
         };
         var validade = new Label
         {
             Font = new Font("Segoe UI", 11),
-            ForeColor = Color.FromArgb(0xB9, 0xA8, 0xD9),
+            ForeColor = Paleta.Informacao,
             AutoSize = true,
             Location = new Point(24, 224),
         };
@@ -386,7 +365,8 @@ internal sealed class BandejaApp : ApplicationContext
             if (restante <= TimeSpan.Zero)
             {
                 validade.Text = "PIN vencido. Fecha e gera um novo pelo ícone da bandeja.";
-                pinLabel.ForeColor = Color.Gray;
+                validade.ForeColor = Paleta.Aviso;
+                pinLabel.ForeColor = Paleta.TextoSecundario;
                 relogio.Stop();
             }
             else
@@ -404,8 +384,8 @@ internal sealed class BandejaApp : ApplicationContext
     }
 
     /// <summary>
-    /// Janela da senha do OBS (modo Streamer), no mesmo estilo escuro
-    /// com roxo das outras: campo mascarado, Salvar, Limpar senha e
+    /// Janela da senha do OBS (modo Streamer), no mesmo estilo "Noite
+    /// calma" das outras: campo mascarado, Salvar, Limpar senha e
     /// Cancelar. Salvar/limpar grava em %AppData%\Bastidor\obs.json e
     /// força o módulo a reconectar já com a senha nova.
     /// </summary>
@@ -413,18 +393,8 @@ internal sealed class BandejaApp : ApplicationContext
     {
         _janelaSenhaObs?.Close();
 
-        var janela = new Form
-        {
-            Text = "Bastidor — senha do OBS",
-            Size = new Size(460, 360),
-            StartPosition = FormStartPosition.CenterScreen,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false,
-            MinimizeBox = false,
-            BackColor = Color.FromArgb(0x0D, 0x0A, 0x14),
-            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
-            TopMost = true,
-        };
+        var janela = NovaJanela("Bastidor — senha do OBS",
+            new Size(460, 360));
         var texto = new Label
         {
             Text =
@@ -439,57 +409,28 @@ internal sealed class BandejaApp : ApplicationContext
             Location = new Point(24, 24),
             Size = new Size(412, 132),
         };
-        var campo = new TextBox
-        {
-            Text = SenhaObs.Ler() ?? "",
-            Font = new Font("Segoe UI", 12),
-            Location = new Point(24, 168),
-            Size = new Size(412, 32),
-            UseSystemPasswordChar = true,
-            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
-            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
-            BorderStyle = BorderStyle.FixedSingle,
-        };
+        var campo = NovoCampo(new Point(24, 168), new Size(412, 32));
+        campo.Text = SenhaObs.Ler() ?? "";
+        campo.UseSystemPasswordChar = true;
         var mostrar = new CheckBox
         {
             Text = "Mostrar senha",
             Font = new Font("Segoe UI", 11),
+            ForeColor = Paleta.Texto,
             Location = new Point(24, 210),
             AutoSize = true,
         };
         mostrar.CheckedChanged += (_, _) =>
             campo.UseSystemPasswordChar = !mostrar.Checked;
 
-        var salvar = new Button
-        {
-            Text = "Salvar",
-            Font = new Font("Segoe UI", 11, FontStyle.Bold),
-            Location = new Point(24, 258),
-            Size = new Size(130, 40),
-            BackColor = Color.FromArgb(0x8B, 0x5C, 0xF6),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-        };
-        var limpar = new Button
-        {
-            Text = "Limpar senha",
-            Font = new Font("Segoe UI", 11),
-            Location = new Point(166, 258),
-            Size = new Size(150, 40),
-            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
-            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
-            FlatStyle = FlatStyle.Flat,
-        };
-        var cancelar = new Button
-        {
-            Text = "Cancelar",
-            Font = new Font("Segoe UI", 11),
-            Location = new Point(328, 258),
-            Size = new Size(108, 40),
-            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
-            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
-            FlatStyle = FlatStyle.Flat,
-        };
+        var salvar = NovoBotao("Salvar", new Point(24, 258),
+            new Size(130, 40), ativo: true);
+        // Apagar a senha é a ação destrutiva da janela: texto em
+        // vermelho suave de perigo, sem pintar o botão inteiro.
+        var limpar = NovoBotao("Limpar senha", new Point(166, 258),
+            new Size(150, 40), ativo: false, corDoTexto: Paleta.Perigo);
+        var cancelar = NovoBotao("Cancelar", new Point(328, 258),
+            new Size(108, 40), ativo: false);
 
         salvar.Click += (_, _) =>
         {
@@ -547,18 +488,8 @@ internal sealed class BandejaApp : ApplicationContext
         _janelaSpotify?.Close();
         var conta = _midia.Spotify;
 
-        var janela = new Form
-        {
-            Text = "Bastidor — Spotify (volume)",
-            Size = new Size(520, 520),
-            StartPosition = FormStartPosition.CenterScreen,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false,
-            MinimizeBox = false,
-            BackColor = Color.FromArgb(0x0D, 0x0A, 0x14),
-            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
-            TopMost = true,
-        };
+        var janela = NovaJanela("Bastidor — Spotify (volume)",
+            new Size(520, 520));
         var texto = new Label
         {
             Text =
@@ -587,59 +518,32 @@ internal sealed class BandejaApp : ApplicationContext
             AutoSize = true,
             Location = new Point(24, 284),
         };
-        var campo = new TextBox
-        {
-            Text = conta.ClientId ?? "",
-            Font = new Font("Segoe UI", 12),
-            Location = new Point(24, 310),
-            Size = new Size(472, 32),
-            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
-            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
-            BorderStyle = BorderStyle.FixedSingle,
-        };
+        var campo = NovoCampo(new Point(24, 310), new Size(472, 32));
+        campo.Text = conta.ClientId ?? "";
         var situacao = new Label
         {
             Font = new Font("Segoe UI", 11),
-            ForeColor = Color.FromArgb(0xB9, 0xA8, 0xD9),
             AutoSize = true,
             Location = new Point(24, 352),
         };
-        void AtualizarSituacao() => situacao.Text = conta.Conectado
-            ? "Situação: conta conectada 💜 A barra é a do Spotify."
-            : "Situação: não conectado. A barra é o volume do Windows.";
+        // Verde suave quando conectado, amarelo suave quando não: a
+        // cor diz a situação antes de ler o texto.
+        void AtualizarSituacao()
+        {
+            situacao.Text = conta.Conectado
+                ? "Situação: conta conectada. A barra é a do Spotify."
+                : "Situação: não conectado. A barra é o volume do Windows.";
+            situacao.ForeColor = conta.Conectado ? Paleta.Ligado : Paleta.Aviso;
+        }
         AtualizarSituacao();
 
-        var conectar = new Button
-        {
-            Text = "Conectar conta",
-            Font = new Font("Segoe UI", 11, FontStyle.Bold),
-            Location = new Point(24, 392),
-            Size = new Size(180, 40),
-            BackColor = Color.FromArgb(0x8B, 0x5C, 0xF6),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-        };
-        var desconectar = new Button
-        {
-            Text = "Desconectar",
-            Font = new Font("Segoe UI", 11),
-            Location = new Point(216, 392),
-            Size = new Size(150, 40),
-            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
-            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
-            FlatStyle = FlatStyle.Flat,
-            Enabled = conta.Conectado,
-        };
-        var fechar = new Button
-        {
-            Text = "Fechar",
-            Font = new Font("Segoe UI", 11),
-            Location = new Point(388, 392),
-            Size = new Size(108, 40),
-            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
-            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
-            FlatStyle = FlatStyle.Flat,
-        };
+        var conectar = NovoBotao("Conectar conta", new Point(24, 392),
+            new Size(180, 40), ativo: true);
+        var desconectar = NovoBotao("Desconectar", new Point(216, 392),
+            new Size(150, 40), ativo: false, corDoTexto: Paleta.Perigo);
+        desconectar.Enabled = conta.Conectado;
+        var fechar = NovoBotao("Fechar", new Point(388, 392),
+            new Size(108, 40), ativo: false);
 
         conectar.Click += async (_, _) =>
         {
@@ -661,6 +565,7 @@ internal sealed class BandejaApp : ApplicationContext
             conectar.Enabled = false;
             conectar.Text = "Esperando o login…";
             situacao.Text = "Aceita na página do Spotify que abriu no navegador…";
+            situacao.ForeColor = Paleta.Informacao;
             var erro = await conta.ConectarAsync(CancellationToken.None);
             conectar.Enabled = true;
             conectar.Text = "Conectar conta";
@@ -706,19 +611,23 @@ internal sealed class BandejaApp : ApplicationContext
         }
     }
 
-    /// <summary>Ícone da bandeja desenhado na hora: quadrado roxo com um "B".</summary>
+    /// <summary>
+    /// Ícone da bandeja desenhado na hora: cartão azul-noite com borda
+    /// na cor principal e um "B" no texto claro. A borda separa o
+    /// ícone tanto da barra de tarefas escura quanto da clara.
+    /// </summary>
     private static Icon CriarIcone()
     {
         using var imagem = new Bitmap(32, 32);
         using (var desenho = Graphics.FromImage(imagem))
         {
             desenho.SmoothingMode = SmoothingMode.AntiAlias;
-            using var fundo = new SolidBrush(Color.FromArgb(0x2A, 0x1B, 0x4D));
+            using var fundo = new SolidBrush(Paleta.Superficie);
             desenho.FillRectangle(fundo, 0, 0, 32, 32);
-            using var borda = new Pen(Color.FromArgb(0x8B, 0x5C, 0xF6), 2);
+            using var borda = new Pen(Paleta.Principal, 2);
             desenho.DrawRectangle(borda, 1, 1, 30, 30);
             using var fonte = new Font("Segoe UI", 18, FontStyle.Bold);
-            using var texto = new SolidBrush(Color.FromArgb(0xF2, 0xEE, 0xFC));
+            using var texto = new SolidBrush(Paleta.Texto);
             var formato = new StringFormat
             {
                 Alignment = StringAlignment.Center,
@@ -730,6 +639,113 @@ internal sealed class BandejaApp : ApplicationContext
         // emprestado dele pode sumir da bandeja sem deixar rastro.
         using var emprestado = Icon.FromHandle(imagem.GetHicon());
         return (Icon)emprestado.Clone();
+    }
+
+    // ------------------------------------------------------------------
+    // Peças das janelas, todas na paleta "Noite calma" (Nucleo/Paleta.cs)
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Janela padrão da bandeja: fixa no centro, sem maximizar, fundo
+    /// escuro e texto claro. Os rótulos herdam o texto claro daqui;
+    /// quem é secundário ou de estado recebe a cor na própria janela.
+    /// </summary>
+    private static Form NovaJanela(string titulo, Size tamanho) => new()
+    {
+        Text = titulo,
+        Size = tamanho,
+        StartPosition = FormStartPosition.CenterScreen,
+        FormBorderStyle = FormBorderStyle.FixedDialog,
+        MaximizeBox = false,
+        MinimizeBox = false,
+        BackColor = Paleta.Fundo,
+        ForeColor = Paleta.Texto,
+        TopMost = true,
+    };
+
+    /// <summary>
+    /// Botão padrão: o ativo (ação principal da janela) em azul mais
+    /// fechado e negrito; o inativo na superfície, clareando para o
+    /// azul do ativo ao passar o mouse — sem brilho nem cor fora da
+    /// paleta. A borda na cor principal separa o botão do fundo.
+    /// </summary>
+    private static Button NovoBotao(string texto, Point local, Size tamanho,
+        bool ativo, Color? corDoTexto = null)
+    {
+        var botao = new Button
+        {
+            Text = texto,
+            Font = new Font("Segoe UI", 11,
+                ativo ? FontStyle.Bold : FontStyle.Regular),
+            Location = local,
+            Size = tamanho,
+            BackColor = ativo ? Paleta.BotaoAtivo : Paleta.BotaoInativo,
+            ForeColor = corDoTexto ?? Paleta.Texto,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+        };
+        botao.FlatAppearance.BorderColor = Paleta.Principal;
+        botao.FlatAppearance.MouseOverBackColor = Paleta.BotaoAtivo;
+        botao.FlatAppearance.MouseDownBackColor = Paleta.BotaoAtivo;
+        return botao;
+    }
+
+    /// <summary>Campo de texto padrão: superfície um degrau acima do fundo.</summary>
+    private static TextBox NovoCampo(Point local, Size tamanho) => new()
+    {
+        Font = new Font("Segoe UI", 12),
+        Location = local,
+        Size = tamanho,
+        BackColor = Paleta.Superficie,
+        ForeColor = Paleta.Texto,
+        BorderStyle = BorderStyle.FixedSingle,
+    };
+
+    /// <summary>
+    /// Menu da bandeja na paleta: fundo de superfície, item sob o mouse
+    /// no azul do botão ativo, separadores discretos e texto sempre
+    /// legível — desativado em texto secundário (o cinza padrão do
+    /// Windows some no escuro) e o item marcado "informacao" em azul
+    /// suave. Sem isto, o menu nasceria claro no meio das janelas
+    /// escuras.
+    /// </summary>
+    private sealed class RenderizadorDoMenu : ToolStripProfessionalRenderer
+    {
+        public RenderizadorDoMenu() : base(new CoresDoMenu()) { }
+
+        protected override void OnRenderItemText(
+            ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = !e.Item.Enabled
+                ? Paleta.TextoSecundario
+                : e.Item.Tag as string == "informacao"
+                    ? Paleta.Informacao
+                    : Paleta.Texto;
+            base.OnRenderItemText(e);
+        }
+
+        /// <summary>As cores que o renderizador profissional consulta.</summary>
+        private sealed class CoresDoMenu : ProfessionalColorTable
+        {
+            public override Color ToolStripDropDownBackground => Paleta.Superficie;
+            public override Color ImageMarginGradientBegin => Paleta.Superficie;
+            public override Color ImageMarginGradientMiddle => Paleta.Superficie;
+            public override Color ImageMarginGradientEnd => Paleta.Superficie;
+            public override Color MenuBorder => Paleta.Principal;
+            public override Color ToolStripBorder => Paleta.Principal;
+            public override Color MenuItemBorder => Paleta.Principal;
+            public override Color MenuItemSelected => Paleta.BotaoAtivo;
+            public override Color MenuItemSelectedGradientBegin => Paleta.BotaoAtivo;
+            public override Color MenuItemSelectedGradientEnd => Paleta.BotaoAtivo;
+            public override Color MenuItemPressedGradientBegin => Paleta.BotaoAtivo;
+            public override Color MenuItemPressedGradientMiddle => Paleta.BotaoAtivo;
+            public override Color MenuItemPressedGradientEnd => Paleta.BotaoAtivo;
+            public override Color CheckBackground => Paleta.Superficie;
+            public override Color CheckSelectedBackground => Paleta.BotaoAtivo;
+            public override Color CheckPressedBackground => Paleta.BotaoAtivo;
+            public override Color SeparatorDark => Paleta.Principal;
+            public override Color SeparatorLight => Paleta.Superficie;
+        }
     }
 
     // ------------------------------------------------------------------

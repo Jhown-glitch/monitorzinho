@@ -1,6 +1,6 @@
 # Bastidor — aplicativo Android
 
-Aplicativo Kotlin (Jetpack Compose), visual escuro com roxo, que encontra o
+Aplicativo Kotlin (Jetpack Compose), visual escuro "Noite calma" (azul-noite suave), que encontra o
 PC na rede local, pareia por PIN e exibe/comanda os módulos do agente.
 Contrato com o agente: `../protocolo/PROTOCOLO.md`.
 
@@ -19,7 +19,7 @@ Contrato com o agente: `../protocolo/PROTOCOLO.md`.
    `midia.comando`) e **Streamer** (controle do OBS, de
    `streamer.estado`): situação da conexão com o OBS e ajuda para ligar o
    servidor WebSocket dele (porta 4455) quando fechado/com erro; com o
-   OBS conectado, grade de cenas (a atual destacada em roxo), selos
+   OBS conectado, grade de cenas (a atual destacada em azul-noite), selos
    AO VIVO/GRAVANDO, iniciar/parar live e gravação (parar pede
    confirmação) e mixer simples (volume e mudo por fonte) — e
    **Gaming** (telemetria do ETS2, de `gaming.estado`, e o kit

@@ -5,8 +5,9 @@ Android pela rede local. Contrato com o app: `../protocolo/PROTOCOLO.md`.
 
 ## O que já tem (MVP + Streamer/OBS + Gaming/ETS2)
 
-- **Bandeja** (`Bandeja/`): ícone roxo, menu de parear/revogar, janela do PIN
-  e janela "Senha do OBS…".
+- **Bandeja** (`Bandeja/`): ícone azul-noite, menu de parear/revogar, janela
+  do PIN e janela "Senha do OBS…". As cores das janelas, do menu e do ícone
+  vêm todas da paleta "Noite calma" em `Nucleo/Paleta.cs` (único lugar).
 - **Núcleo** (`Nucleo/`): servidor WebSocket na porta 8766, descoberta mDNS
   `_bastidor._tcp`, pareamento por PIN de 6 dígitos (5 min, uso único) com
   token por aparelho revogável, ping/pong e retrato inicial.

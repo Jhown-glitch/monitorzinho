@@ -448,6 +448,24 @@ fun TelaPrincipal(
     }
 }
 
+
+/** Ícone do atalho do Deck pelo id/nome; null mantém o emoji do agente. */
+private fun iconeDoAtalho(atalho: AtalhoDeck): androidx.compose.ui.graphics.vector.ImageVector? {
+    val chave = (atalho.id + " " + atalho.nome).lowercase()
+    return when {
+        "spotify" in chave || "musica" in chave || "música" in chave -> Icons.Filled.MusicNote
+        "obs" in chave || "live" in chave || "stream" in chave -> Icons.Filled.Videocam
+        "chrome" in chave || "navegador" in chave || "web" in chave -> Icons.Filled.Language
+        "explorador" in chave || "pasta" in chave || "arquivo" in chave -> Icons.Filled.Folder
+        "volume" in chave || "som" in chave -> Icons.Filled.VolumeUp
+        "play" in chave || "pausa" in chave -> Icons.Filled.PlayArrow
+        "discord" in chave -> Icons.Filled.Forum
+        "jogo" in chave || "steam" in chave -> Icons.Filled.SportsEsports
+        "config" in chave -> Icons.Filled.Settings
+        else -> null
+    }
+}
+
 /** Aba Deck: grade de botões vinda de `deck.estado`. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -474,7 +492,7 @@ private fun AbaDeck(atalhos: List<AtalhoDeck>, aoAcionar: (AtalhoDeck) -> Unit) 
             Card(
                 onClick = { aoAcionar(atalho) },
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                    containerColor = Paleta.BotaoInativo
                 ),
                 modifier = Modifier.aspectRatio(1.15f)
             ) {
@@ -485,12 +503,23 @@ private fun AbaDeck(atalhos: List<AtalhoDeck>, aoAcionar: (AtalhoDeck) -> Unit) 
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Ícone pode vir como emoji/texto curto do agente.
-                    Text(
-                        text = atalho.icone.ifBlank { "▶" },
-                        fontSize = 30.sp,
-                        textAlign = TextAlign.Center
-                    )
+                    // Ícone Material pelo atalho (nível da maquete aprovada);
+                    // o emoji/texto do agente fica só como reserva.
+                    val iconeDeck = iconeDoAtalho(atalho)
+                    if (iconeDeck != null) {
+                        Icon(
+                            iconeDeck,
+                            contentDescription = null,
+                            tint = Paleta.Principal,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    } else {
+                        Text(
+                            text = atalho.icone.ifBlank { "▶" },
+                            fontSize = 30.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = atalho.nome,
@@ -761,13 +790,13 @@ private fun AbaStreamer(
         if (streamer.aoVivo || streamer.gravando) {
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (streamer.aoVivo) SeloEstado("AO VIVO", Color(0xFFC62828))
-                if (streamer.gravando) SeloEstado("GRAVANDO", Color(0xFFAD4E00))
+                if (streamer.aoVivo) SeloEstado("AO VIVO", Paleta.Ligado)
+                if (streamer.gravando) SeloEstado("GRAVANDO", Paleta.Perigo)
             }
         }
 
         // --------------------------------------------------------------
-        // Cenas: toque troca; a atual fica destacada em roxo.
+        // Cenas: toque troca; a atual fica destacada em azul-noite.
         // --------------------------------------------------------------
         Spacer(Modifier.height(22.dp))
         Text("Cenas", fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -790,11 +819,9 @@ private fun AbaStreamer(
                             onClick = { if (!atual) aoTrocarCena(cena) },
                             colors = CardDefaults.cardColors(
                                 containerColor = if (atual)
-                                    MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = if (atual)
-                                    MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurface
+                                    Paleta.BotaoAtivo
+                                else Paleta.BotaoInativo,
+                                contentColor = Paleta.Texto
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -1057,7 +1084,7 @@ private fun reconciliarOrdemGaming(ordemSalva: List<String>): List<BotaoGamingIn
     }
 }
 
-/** O botão está "ligado" na telemetria? (destaque roxo na grade) */
+/** O botão está "ligado" na telemetria? (destaque azul-noite na grade) */
 private fun botaoGamingAtivo(id: String, gaming: EstadoGaming): Boolean =
     when (id) {
         "motor", "giroChave" -> gaming.motor
@@ -1224,21 +1251,21 @@ private fun AbaGaming(
         // Selos do que está ligado agora (pausado, motor, freio de
         // mão, setas/alerta e nível das luzes), só quando ativos.
         val selos = mutableListOf<Pair<String, Color>>()
-        if (gaming.pausado) selos += "PAUSADO" to Color(0xFFC62828)
-        if (gaming.motor) selos += "MOTOR LIGADO" to Color(0xFF2E7D32)
+        if (gaming.pausado) selos += "PAUSADO" to Paleta.Perigo
+        if (gaming.motor) selos += "MOTOR LIGADO" to Paleta.Ligado
         if (gaming.freioEstacionamento) {
-            selos += "FREIO DE MÃO" to Color(0xFFC62828)
+            selos += "FREIO DE MÃO" to Paleta.Perigo
         }
         when {
             gaming.setaEsquerda && gaming.setaDireita ->
-                selos += "PISCA-ALERTA" to Color(0xFFAD4E00)
-            gaming.setaEsquerda -> selos += "SETA ESQUERDA" to Color(0xFFAD4E00)
-            gaming.setaDireita -> selos += "SETA DIREITA" to Color(0xFFAD4E00)
+                selos += "PISCA-ALERTA" to Paleta.Aviso
+            gaming.setaEsquerda -> selos += "SETA ESQUERDA" to Paleta.Aviso
+            gaming.setaDireita -> selos += "SETA DIREITA" to Paleta.Aviso
         }
         when (gaming.luzes) {
-            1 -> selos += "LANTERNA" to Color(0xFF5E35B1)
-            2 -> selos += "FAROL BAIXO" to Color(0xFF5E35B1)
-            3 -> selos += "FAROL ALTO" to Color(0xFF5E35B1)
+            1 -> selos += "LANTERNA" to Paleta.Informacao
+            2 -> selos += "FAROL BAIXO" to Paleta.Informacao
+            3 -> selos += "FAROL ALTO" to Paleta.Informacao
         }
         if (telaGrande) {
             // Tablet: selos espaçados, como sempre foi.
@@ -1494,11 +1521,9 @@ private fun AbaGaming(
                         Card(
                             colors = CardDefaults.cardColors(
                                 containerColor = if (ativo && !editando)
-                                    MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = if (ativo && !editando)
-                                    MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onPrimaryContainer
+                                    Paleta.BotaoAtivo
+                                else Paleta.BotaoInativo,
+                                contentColor = Paleta.Texto
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -1755,13 +1780,13 @@ private fun SeloEstado(texto: String, corFundo: Color, compacto: Boolean = false
         Icon(
             Icons.Filled.FiberManualRecord,
             contentDescription = null,
-            tint = Color.White,
+            tint = Paleta.Fundo,
             modifier = Modifier.size(if (compacto) 8.dp else 10.dp)
         )
         Spacer(Modifier.size(if (compacto) 4.dp else 6.dp))
         Text(
             text = texto,
-            color = Color.White,
+            color = Paleta.Fundo,
             fontWeight = FontWeight.Bold,
             fontSize = if (compacto) 11.sp else 13.sp,
             maxLines = 1
