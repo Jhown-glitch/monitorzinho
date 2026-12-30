@@ -11,7 +11,13 @@ Android pela rede local. Contrato com o app: `../protocolo/PROTOCOLO.md`.
   `_bastidor._tcp`, pareamento por PIN de 6 dígitos (5 min, uso único) com
   token por aparelho revogável, ping/pong e retrato inicial.
 - **Mídia** (`Midia/`): Spotify via sessão de mídia do Windows (SMTC) com
-  reserva pelo título da janela; comandos por teclas de mídia/volume.
+  reserva pelo título da janela; comandos por teclas de mídia. O volume
+  é a barrinha dentro do Spotify quando a conta está conectada (Web API
+  oficial, OAuth PKCE; janela "Spotify (volume)…" na bandeja — criar um
+  app em developer.spotify.com/dashboard, cadastrar o retorno
+  `http://127.0.0.1:8767/callback` e colar o Client ID; exige Premium);
+  sem conta, volta ao volume mestre do Windows. Autorização cifrada em
+  `%AppData%\Bastidor\spotify.json`, fora do repositório.
 - **Deck** (`Deck/`): grade de atalhos configurável em
   `%AppData%\Bastidor\deck.json` (criada com programas comuns + teclas).
 - **Streamer** (`Streamer/`): OBS Studio pelo obs-websocket v5

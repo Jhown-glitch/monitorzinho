@@ -55,6 +55,12 @@ internal static class Configuracao
     /// <summary>Arquivo com a senha do OBS ({"senha":"..."}), nunca vai pro GitHub.</summary>
     public static string ArquivoDoObs => Path.Combine(PastaDeDados, "obs.json");
 
+    /// <summary>
+    /// Arquivo da conta do Spotify (client_id do usuário e autorização
+    /// cifrada com DPAPI), nunca vai pro GitHub.
+    /// </summary>
+    public static string ArquivoDoSpotify => Path.Combine(PastaDeDados, "spotify.json");
+
     /// <summary>Log simples do agente, para diagnosticar sem janela aberta.</summary>
     public static string ArquivoDeLog => Path.Combine(PastaDeDados, "agente.log");
 

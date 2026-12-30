@@ -12,7 +12,10 @@ Contrato com o agente: `../protocolo/PROTOCOLO.md`.
    guardado e as próximas aberturas conectam direto.
 3. **Principal** — abas **Deck** (grade de botões de `deck.estado`, toque
    manda `deck.acionar`), **Spotify** (capa, música, artista, progresso,
-   play/pausar/anterior/próxima e volume, de `midia.estado` /
+   play/pausar/anterior/próxima e volume — a barrinha dentro do
+   Spotify com a conta conectada no PC, senão o volume do Windows,
+   com a origem e o passo de conectar mostrados na aba — de
+   `midia.estado` /
    `midia.comando`) e **Streamer** (controle do OBS, de
    `streamer.estado`): situação da conexão com o OBS e ajuda para ligar o
    servidor WebSocket dele (porta 4455) quando fechado/com erro; com o

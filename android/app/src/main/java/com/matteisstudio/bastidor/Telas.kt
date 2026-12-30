@@ -99,6 +99,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -521,6 +522,9 @@ private fun AbaSpotify(
     // Volume local enquanto arrasta; sincroniza com o PC quando solta.
     var volumeLocal by remember { mutableFloatStateOf(midia.volume.toFloat()) }
     var arrastando by remember { mutableStateOf(false) }
+    // Último envio durante o arrasto: manda no máximo a cada 250 ms
+    // (o agente ainda junta os pedidos; a API tem limite de taxa).
+    var ultimoEnvio by remember { mutableLongStateOf(0L) }
     LaunchedEffect(midia.volume) {
         if (!arrastando) volumeLocal = midia.volume.toFloat()
     }
@@ -638,6 +642,11 @@ private fun AbaSpotify(
                 onValueChange = {
                     arrastando = true
                     volumeLocal = it
+                    val agora = System.currentTimeMillis()
+                    if (agora - ultimoEnvio >= 250) {
+                        ultimoEnvio = agora
+                        aoVolume(it.toInt())
+                    }
                 },
                 onValueChangeFinished = {
                     arrastando = false
@@ -647,6 +656,36 @@ private fun AbaSpotify(
                 modifier = Modifier.weight(1f)
             )
             Text("${volumeLocal.toInt()}")
+        }
+
+        // De quem é a barra: a barrinha dentro do Spotify (conta
+        // conectada no PC) ou o volume do Windows (reserva).
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = if (midia.volumeOrigem == "spotify")
+                "Volume do Spotify"
+            else
+                "Volume do Windows",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center
+        )
+        val ajuda = when {
+            !midia.spotifyConectado ->
+                "Para controlar a barrinha dentro do Spotify, conecta " +
+                    "sua conta no PC: ícone do Bastidor na bandeja → " +
+                    "\"Spotify (volume)…\". Exige conta Premium."
+            midia.spotifyErro != null -> midia.spotifyErro
+            else -> null
+        }
+        if (ajuda != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = ajuda,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

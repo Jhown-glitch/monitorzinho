@@ -86,6 +86,33 @@ Toda mensagem é um JSON com `tipo` no formato `modulo.acao`:
 ### Parte 2: mídia (Spotify) e deck — o MVP
 - `midia.estado` — aberto/tocando, música, artista, capa, posição, duração, volume.
 - `midia.comando` — `play`, `pausar`, `proxima`, `anterior`, `volume` (0–100).
+
+#### Volume do Spotify (0.4.0)
+A barra de volume é a barrinha **dentro do Spotify** quando a conta
+está conectada no PC (Web API oficial: `GET /me/player` lê o
+`volume_percent` do dispositivo ativo, `PUT /me/player/volume`
+define). Sem conta, sem Premium ou sem dispositivo ativo, volta ao
+volume mestre do Windows. Campos a mais em `midia.estado`:
+
+- `volumeOrigem` — `"spotify"` ou `"windows"`: de quem é a barra.
+- `spotifyConectado` — conta conectada no agente.
+- `spotifyErro` — por que o volume do Spotify não está valendo
+  (português simples), ou nulo.
+
+O comando `volume` aceita absoluto (`{"comando":"volume","volume":60}`)
+ou delta (`{"comando":"volume","delta":10}`) e não muda de formato:
+quem decide o destino é o agente. Arrastar o slider gera pedidos
+juntados dos dois lados (app no máximo a cada 250 ms, agente só o
+último valor, um envio por vez) por causa do limite de taxa da API.
+A leitura do volume do Spotify é conferida a cada ~6 s.
+
+Conexão da conta (uma vez, no PC): OAuth Authorization Code + PKCE,
+sem client secret. O usuário cria um app no Spotify Developer,
+cadastra o retorno `http://127.0.0.1:8767/callback`, cola o
+Client ID na janela "Spotify (volume)…" da bandeja e aceita no
+navegador. Client ID e autorização (cifrada com DPAPI) ficam em
+`%AppData%\Bastidor\spotify.json`, fora do repositório; a renovação
+do token é automática. Controlar o player pela API exige Premium.
 - `deck.estado` — grade de atalhos configurada (nome, ícone, grupo).
 - `deck.acionar` — executar o atalho tocado (abrir programa ou tecla).
 

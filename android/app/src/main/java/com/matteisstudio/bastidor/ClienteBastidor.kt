@@ -374,7 +374,10 @@ class ClienteBastidor {
             capa = dados.optString("capa", ""),
             posicao = dados.optInt("posicao", 0),
             duracao = dados.optInt("duracao", 0),
-            volume = dados.optInt("volume", 50).coerceIn(0, 100)
+            volume = dados.optInt("volume", 50).coerceIn(0, 100),
+            volumeOrigem = dados.optString("volumeOrigem", "windows"),
+            spotifyConectado = dados.optBoolean("spotifyConectado", false),
+            spotifyErro = dados.optString("spotifyErro", "").ifBlank { null }
         )
     }
 

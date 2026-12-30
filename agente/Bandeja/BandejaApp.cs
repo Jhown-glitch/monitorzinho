@@ -24,6 +24,7 @@ internal sealed class BandejaApp : ApplicationContext
     private readonly DescobertaMdns _descoberta = new();
     private Form? _janelaPin;
     private Form? _janelaSenhaObs;
+    private Form? _janelaSpotify;
     private ToolStripMenuItem? _itemLiberarRede;
     private bool _liberacaoEmAndamento;
 
@@ -146,6 +147,10 @@ internal sealed class BandejaApp : ApplicationContext
         var senhaObs = new ToolStripMenuItem("Senha do OBS…");
         senhaObs.Click += (_, _) => MostrarSenhaObs();
         menu.Items.Add(senhaObs);
+
+        var spotify = new ToolStripMenuItem("Spotify (volume)…");
+        spotify.Click += (_, _) => MostrarSpotify();
+        menu.Items.Add(spotify);
 
         menu.Items.Add(new ToolStripSeparator());
 
@@ -530,6 +535,161 @@ internal sealed class BandejaApp : ApplicationContext
         campo.SelectAll();
     }
 
+    /// <summary>
+    /// Janela da conta do Spotify: cola o Client ID do app que ele
+    /// criou no Spotify Developer, conecta uma vez pelo navegador
+    /// (retorno local) e a barra de volume do aplicativo passa a ser
+    /// a barrinha dentro do Spotify. Sem conectar, o volume segue
+    /// sendo o do Windows, como antes.
+    /// </summary>
+    private void MostrarSpotify()
+    {
+        _janelaSpotify?.Close();
+        var conta = _midia.Spotify;
+
+        var janela = new Form
+        {
+            Text = "Bastidor — Spotify (volume)",
+            Size = new Size(520, 520),
+            StartPosition = FormStartPosition.CenterScreen,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            BackColor = Color.FromArgb(0x0D, 0x0A, 0x14),
+            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
+            TopMost = true,
+        };
+        var texto = new Label
+        {
+            Text =
+                "Para a barra de volume do aplicativo controlar a " +
+                "barrinha dentro do Spotify (e não o volume do " +
+                "Windows), conecta sua conta uma vez:\n\n" +
+                "1. Entra em developer.spotify.com/dashboard e cria " +
+                "um app (nome qualquer, ex.: Bastidor).\n" +
+                "2. Nas configurações do app, cadastra este endereço " +
+                "de retorno (Redirect URI), exatamente assim:\n" +
+                $"   {ContaSpotify.RedirectUri}\n" +
+                "3. Copia o Client ID do app e cola aqui embaixo.\n" +
+                "4. Clica em \"Conectar conta\" e aceita na página " +
+                "do Spotify que abrir.\n\n" +
+                "Controlar o player pela API exige conta Premium. " +
+                "A autorização fica só neste PC, cifrada; nenhum " +
+                "segredo vai para o código nem para o GitHub.",
+            Font = new Font("Segoe UI", 11),
+            Location = new Point(24, 24),
+            Size = new Size(472, 252),
+        };
+        var rotulo = new Label
+        {
+            Text = "Client ID do seu app do Spotify:",
+            Font = new Font("Segoe UI", 11),
+            AutoSize = true,
+            Location = new Point(24, 284),
+        };
+        var campo = new TextBox
+        {
+            Text = conta.ClientId ?? "",
+            Font = new Font("Segoe UI", 12),
+            Location = new Point(24, 310),
+            Size = new Size(472, 32),
+            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
+            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+        var situacao = new Label
+        {
+            Font = new Font("Segoe UI", 11),
+            ForeColor = Color.FromArgb(0xB9, 0xA8, 0xD9),
+            AutoSize = true,
+            Location = new Point(24, 352),
+        };
+        void AtualizarSituacao() => situacao.Text = conta.Conectado
+            ? "Situação: conta conectada 💜 A barra é a do Spotify."
+            : "Situação: não conectado. A barra é o volume do Windows.";
+        AtualizarSituacao();
+
+        var conectar = new Button
+        {
+            Text = "Conectar conta",
+            Font = new Font("Segoe UI", 11, FontStyle.Bold),
+            Location = new Point(24, 392),
+            Size = new Size(180, 40),
+            BackColor = Color.FromArgb(0x8B, 0x5C, 0xF6),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+        };
+        var desconectar = new Button
+        {
+            Text = "Desconectar",
+            Font = new Font("Segoe UI", 11),
+            Location = new Point(216, 392),
+            Size = new Size(150, 40),
+            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
+            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
+            FlatStyle = FlatStyle.Flat,
+            Enabled = conta.Conectado,
+        };
+        var fechar = new Button
+        {
+            Text = "Fechar",
+            Font = new Font("Segoe UI", 11),
+            Location = new Point(388, 392),
+            Size = new Size(108, 40),
+            BackColor = Color.FromArgb(0x24, 0x1B, 0x38),
+            ForeColor = Color.FromArgb(0xF2, 0xEE, 0xFC),
+            FlatStyle = FlatStyle.Flat,
+        };
+
+        conectar.Click += async (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(campo.Text))
+            {
+                MessageBox.Show(
+                    "Cola primeiro o Client ID do seu app do Spotify.",
+                    "Bastidor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (!conta.DefinirClientId(campo.Text))
+            {
+                MessageBox.Show(
+                    "Não consegui gravar a configuração neste PC.\n" +
+                    $"Detalhes no log: {Configuracao.ArquivoDeLog}",
+                    "Bastidor", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            conectar.Enabled = false;
+            conectar.Text = "Esperando o login…";
+            situacao.Text = "Aceita na página do Spotify que abriu no navegador…";
+            var erro = await conta.ConectarAsync(CancellationToken.None);
+            conectar.Enabled = true;
+            conectar.Text = "Conectar conta";
+            desconectar.Enabled = conta.Conectado;
+            AtualizarSituacao();
+            if (erro is not null)
+                MessageBox.Show(erro, "Bastidor",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            else
+                _icone.ShowBalloonTip(5000, "Bastidor",
+                    "Spotify conectado. A barra de volume agora é a do Spotify.",
+                    ToolTipIcon.Info);
+        };
+        desconectar.Click += (_, _) =>
+        {
+            conta.Desconectar();
+            desconectar.Enabled = false;
+            AtualizarSituacao();
+        };
+        fechar.Click += (_, _) => janela.Close();
+
+        janela.CancelButton = fechar;
+        janela.Controls.AddRange(new Control[]
+            { texto, rotulo, campo, situacao, conectar, desconectar, fechar });
+        _janelaSpotify = janela;
+        janela.Show();
+        janela.Activate();
+    }
+
     private static List<string> EnderecosLocais()
     {
         // Só endereços da rede de casa: mostrar o IP de uma VPN aqui
@@ -729,6 +889,7 @@ internal sealed class BandejaApp : ApplicationContext
         _relogioDeAtualizacao?.Dispose();
         _janelaPin?.Close();
         _janelaSenhaObs?.Close();
+        _janelaSpotify?.Close();
         _icone.Visible = false;
         _icone.Dispose();
         _descoberta.Dispose();

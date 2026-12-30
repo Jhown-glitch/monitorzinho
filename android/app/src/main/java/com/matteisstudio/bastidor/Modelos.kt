@@ -37,7 +37,13 @@ data class EstadoMidia(
     val posicao: Int = 0,
     val duracao: Int = 0,
     /** Volume de 0 a 100. */
-    val volume: Int = 50
+    val volume: Int = 50,
+    /** De quem é a barra: "spotify" (barrinha interna) ou "windows". */
+    val volumeOrigem: String = "windows",
+    /** Conta do Spotify conectada no PC (para o volume interno). */
+    val spotifyConectado: Boolean = false,
+    /** Por que o volume do Spotify não está valendo, quando houver. */
+    val spotifyErro: String? = null
 )
 
 /** Situação do OBS, vinda do campo `estado` de `streamer.estado`. */

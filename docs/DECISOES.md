@@ -83,6 +83,27 @@ aqui no mesmo commit em que passa a valer.
   apagar; em tela maior (tablet, a partir de ~600dp) ficam os selos
   espaçados de sempre.
 
+- **2026-12-29 — Volume do Spotify pela API oficial (0.4.0).**
+  O Davi pediu a barrinha de volume **dentro do Spotify** (o
+  Bastidor auxilia nas lives), não o volume mestre do Windows.
+  Caminho: Web API (`GET /me/player`, `PUT /me/player/volume`) com
+  OAuth Authorization Code + PKCE no agente, sem client secret no
+  código. O Client ID é do próprio usuário: ele cria um app em
+  developer.spotify.com/dashboard, cadastra o retorno
+  `http://127.0.0.1:8767/callback`, cola o Client ID na janela
+  "Spotify (volume)…" da bandeja e aceita no navegador uma vez.
+  Autorização cifrada com DPAPI em `%AppData%\Bastidor\spotify.json`,
+  fora do repositório, renovação automática, token nunca no log.
+  Sem conta, sem Premium ou sem dispositivo ativo, a aba continua
+  como antes e o volume volta ao do Windows, com a origem e o
+  motivo mostrados no app (`volumeOrigem`, `spotifyConectado`,
+  `spotifyErro` em `midia.estado`). Arrastar o slider junta os
+  pedidos dos dois lados (limite de taxa da API); leitura do volume
+  a cada ~6 s. Riscos: a API de player exige Premium; limite de
+  taxa (429) vira aviso em português e espera; o app do Spotify
+  Developer em modo de desenvolvimento só aceita usuários
+  cadastrados nele (o próprio Davi, no caso).
+
 ## Como publicar uma versão nova
 
 1. Confere que a `main` está no estado que você quer publicar e que as

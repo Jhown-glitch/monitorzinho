@@ -21,7 +21,7 @@ android {
         // -PbastidorVersionCode. É o versionName que o app compara com
         // a release mais nova na atualização automática.
         versionCode = (findProperty("bastidorVersionCode") as String?)?.toIntOrNull() ?: 301
-        versionName = (findProperty("bastidorVersionName") as String?) ?: "0.3.2"
+        versionName = (findProperty("bastidorVersionName") as String?) ?: "0.4.0"
     }
 
     // Assinatura própria, quando o workflow de release fornece a chave

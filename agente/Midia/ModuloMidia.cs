@@ -13,18 +13,38 @@ namespace Bastidor.Agente.Midia;
 ///   capa, posição, duração e tocando/pausado.
 /// - Se o SMTC falhar, cai para o título da janela do Spotify
 ///   ("Artista - Música"), igual ao monitorzinho antigo.
-/// - Comandos apertam as teclas de mídia do Windows. O volume é o
-///   volume mestre real do Windows, lido e definido pela Core Audio
-///   (IAudioEndpointVolume): a barra do app mostra o valor de verdade
-///   e mudanças feitas no PC (teclado, outro app) aparecem no app.
-/// - Se a Core Audio falhar, o volume volta ao jeito antigo: teclas
-///   de volume em passos de ~2, guardando o último valor pedido.
+/// - Comandos apertam as teclas de mídia do Windows.
+/// - Volume: com a conta do Spotify conectada (ContaSpotify), a barra
+///   do app é a barrinha DENTRO do Spotify, pela Web API oficial — o
+///   que importa nas lives. Sem conta, sem Premium ou sem dispositivo
+///   ativo, volta ao volume mestre real do Windows (Core Audio), e o
+///   estado diz a origem ("spotify" ou "windows") para a tela mostrar.
+/// - Se a Core Audio falhar, o volume do Windows volta ao jeito
+///   antigo: teclas de volume em passos de ~2, guardando o último
+///   valor pedido.
 /// Um erro aqui nunca derruba o agente: o estado vira "fechado"/"erro".
 /// </summary>
 internal sealed class ModuloMidia : IDisposable
 {
     private readonly System.Threading.Timer _relogio;
     private readonly VolumeMestre _volumeMestre = new();
+
+    /// <summary>Conta do Spotify (volume interno); a bandeja conecta/desconecta.</summary>
+    public ContaSpotify Spotify { get; } = new();
+
+    // Leitura do volume do Spotify, conferida a cada ~6 s (a API tem
+    // limite de taxa; o estado local já cobre o resto). Entre leituras,
+    // vale o último valor conhecido/definido.
+    private int? _volumeSpotify;
+    private string? _erroSpotify;
+    private DateTimeOffset _ultimaLeituraSpotify = DateTimeOffset.MinValue;
+    private bool _lendoSpotify;
+
+    // Coalescência do slider: arrastar gera muitos pedidos; só o último
+    // valor vai para a API, no máximo um envio a cada 300 ms.
+    private readonly object _cadeadoVolume = new();
+    private int? _volumeSpotifyPendente;
+    private bool _enviandoVolumeSpotify;
     private string _ultimaAssinatura = "";
     // Só é usado se a Core Audio falhar (reserva por teclas).
     private int _ultimoVolumePedido = 50;
@@ -37,6 +57,14 @@ internal sealed class ModuloMidia : IDisposable
         // Confere a cada 2 segundos; só avisa o app quando algo muda.
         _relogio = new System.Threading.Timer(
             _ => _ = ConferirAsync(), null, TimeSpan.Zero, TimeSpan.FromSeconds(2));
+        Spotify.Mudou += () =>
+        {
+            _volumeSpotify = null;
+            _erroSpotify = null;
+            _ultimaLeituraSpotify = DateTimeOffset.MinValue;
+            _ultimaAssinatura = "";
+            _ = ConferirAsync();
+        };
     }
 
     /// <summary>Retrato atual do estado, para mandar logo após a conexão.</summary>
@@ -83,8 +111,25 @@ internal sealed class ModuloMidia : IDisposable
 
     private void AjustarVolume(JsonObject? dados)
     {
-        // Ponto de partida é o volume real do Windows; sem Core Audio,
-        // o último valor pedido pelas teclas.
+        // Conta conectada e volume do Spotify conhecido: a barra é a
+        // do Spotify. O envio é coalescido (ver EnviarVolumeSpotify).
+        if (Spotify.Conectado && _volumeSpotify is int atualSpotify)
+        {
+            int alvoSpotify;
+            if (dados?["volume"] is JsonValue v && v.TryGetValue<int>(out var abs))
+                alvoSpotify = Math.Clamp(abs, 0, 100);
+            else if (dados?["delta"] is JsonValue d && d.TryGetValue<int>(out var del))
+                alvoSpotify = Math.Clamp(atualSpotify + del, 0, 100);
+            else
+                return;
+            _volumeSpotify = alvoSpotify;
+            lock (_cadeadoVolume) _volumeSpotifyPendente = alvoSpotify;
+            _ = EnviarVolumeSpotifyAsync();
+            return;
+        }
+
+        // Reserva: volume do Windows. Ponto de partida é o real; sem
+        // Core Audio, o último valor pedido pelas teclas.
         var atual = _volumeMestre.TentarLer() ?? _ultimoVolumePedido;
 
         // Aceita valor absoluto (0-100) ou delta (+10/-10) a partir do real.
@@ -111,6 +156,70 @@ internal sealed class ModuloMidia : IDisposable
         _ultimoVolumePedido = alvo;
     }
 
+    /// <summary>
+    /// Envia o volume pendente do Spotify, um envio por vez e com uma
+    /// folga entre eles: arrastar o slider não vira uma enxurrada de
+    /// pedidos (a API tem limite de taxa). Erro vira _erroSpotify e
+    /// aparece no estado, em português simples.
+    /// </summary>
+    private async Task EnviarVolumeSpotifyAsync()
+    {
+        lock (_cadeadoVolume)
+        {
+            if (_enviandoVolumeSpotify) return;
+            _enviandoVolumeSpotify = true;
+        }
+        try
+        {
+            while (true)
+            {
+                int alvo;
+                lock (_cadeadoVolume)
+                {
+                    if (_volumeSpotifyPendente is not int pendente) return;
+                    alvo = pendente;
+                    _volumeSpotifyPendente = null;
+                }
+                var erro = await Spotify.DefinirVolumeAsync(
+                    alvo, CancellationToken.None);
+                _erroSpotify = erro;
+                if (erro is not null)
+                {
+                    // A API não aceitou: relê o valor real para a barra
+                    // não ficar mostrando um número que não vale.
+                    _ultimaLeituraSpotify = DateTimeOffset.MinValue;
+                    _ = ConferirAsync();
+                    return;
+                }
+                await Task.Delay(300);
+            }
+        }
+        finally
+        {
+            lock (_cadeadoVolume) _enviandoVolumeSpotify = false;
+        }
+    }
+
+    /// <summary>
+    /// Relê o volume do Spotify no máximo a cada ~6 s (e nunca duas
+    /// leituras ao mesmo tempo). Sem conta conectada, não chama a API.
+    /// </summary>
+    private async Task AtualizarVolumeSpotifyAsync()
+    {
+        if (!Spotify.Conectado || _lendoSpotify) return;
+        if (DateTimeOffset.Now - _ultimaLeituraSpotify < TimeSpan.FromSeconds(6))
+            return;
+        _lendoSpotify = true;
+        _ultimaLeituraSpotify = DateTimeOffset.Now;
+        try
+        {
+            var leitura = await Spotify.LerVolumeAsync(CancellationToken.None);
+            _volumeSpotify = leitura.Volume;
+            _erroSpotify = leitura.Erro;
+        }
+        finally { _lendoSpotify = false; }
+    }
+
     private async Task ConferirAsync()
     {
         try
@@ -121,7 +230,9 @@ internal sealed class ModuloMidia : IDisposable
             // e no retrato inicial da conexão.
             var assinatura = string.Join("|",
                 estado["aberto"], estado["tocando"], estado["musica"],
-                estado["artista"], estado["duracao"], estado["volume"]);
+                estado["artista"], estado["duracao"], estado["volume"],
+                estado["volumeOrigem"], estado["spotifyConectado"],
+                estado["spotifyErro"]);
             if (assinatura == _ultimaAssinatura) return;
             _ultimaAssinatura = assinatura;
             EstadoMudou?.Invoke(estado);
@@ -134,6 +245,8 @@ internal sealed class ModuloMidia : IDisposable
 
     private async Task<JsonObject> LerEstadoAsync()
     {
+        await AtualizarVolumeSpotifyAsync();
+
         // Volume real do Windows; sem Core Audio, o último valor pedido.
         // Quando o real é lido, ele também vira a base da reserva por
         // teclas, para os dois caminhos nunca dessincronizarem.
@@ -149,7 +262,12 @@ internal sealed class ModuloMidia : IDisposable
             ["capa"] = "",
             ["posicao"] = null,
             ["duracao"] = null,
-            ["volume"] = volumeReal ?? _ultimoVolumePedido,
+            // Com a conta conectada e o volume do Spotify lido, a barra
+            // é a do Spotify; senão, a do Windows (reserva).
+            ["volume"] = _volumeSpotify ?? volumeReal ?? _ultimoVolumePedido,
+            ["volumeOrigem"] = _volumeSpotify is not null ? "spotify" : "windows",
+            ["spotifyConectado"] = Spotify.Conectado,
+            ["spotifyErro"] = _erroSpotify,
             ["fonte"] = "nenhuma",
         };
 
@@ -250,6 +368,7 @@ internal sealed class ModuloMidia : IDisposable
     {
         _relogio.Dispose();
         _volumeMestre.Dispose();
+        Spotify.Dispose();
     }
 }
 
