@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone do pacote híbrido aprovado (v0.8.1); fonte e licença em docs/LICENCAS-ICONES.md. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="240"
+    android:viewportHeight="240">
+    <group android:translateX="22" android:translateY="22">
+        <group android:scaleX="0.98" android:scaleY="0.98">
+            <path android:pathData="m21.95 168.23h156.1l-78.05-136.46z" android:strokeColor="#D29A9A" android:strokeWidth="10"/>
+            <path android:pathData="m56.429 148.23h87.142l-43.571-76.181z" android:strokeColor="#D29A9A" android:strokeWidth="10"/>
+        </group>
+    </group>
+</vector>

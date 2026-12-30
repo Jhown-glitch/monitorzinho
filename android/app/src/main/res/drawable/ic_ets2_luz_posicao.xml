@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone do pacote híbrido aprovado (v0.8.1); fonte e licença em docs/LICENCAS-ICONES.md. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="240"
+    android:viewportHeight="240">
+    <group android:translateX="22" android:translateY="66.6">
+        <group android:scaleX="0.9423" android:scaleY="0.9423">
+            <group android:translateX="-101.79" android:translateY="-400.93">
+                <path android:pathData="m162.71 426.24 9.8772 4.4687c7.6644 4.23 14.018 10.12 15.397 19.726 1.1102 7.329 1.4392 15.694-1.6374 21.987-4.1374 7.4179-10.34 11.49-16.863 15.043l-6.4021 2.391c-8.2979-20.265-8.1068-40.221-0.37166-63.616z" android:strokeColor="#8FC1A9" android:strokeWidth="12.238" android:strokeLineJoin="round"/>
+                <path android:pathData="m248.87 425.16-9.8772 4.4687c-7.6644 4.23-14.018 10.12-15.397 19.726-1.1102 7.329-1.4392 15.694 1.6374 21.987 4.1374 7.4179 10.34 11.49 16.863 15.043l6.4021 2.391c8.2979-20.265 8.1068-40.221 0.37166-63.616z" android:strokeColor="#8FC1A9" android:strokeWidth="12.238" android:strokeLineJoin="round"/>
+                <path android:pathData="m143.74 457.6-35.239 0.45102" android:fillColor="#8FC1A9" android:strokeColor="#8FC1A9" android:strokeWidth="9.638" android:strokeLineJoin="round"/>
+                <path android:pathData="m267.85 457.6 35.239-0.63058" android:fillColor="#8FC1A9" android:strokeColor="#8FC1A9" android:strokeWidth="9.638" android:strokeLineJoin="round"/>
+                <path android:pathData="m260.87 422.82 35.972-11.573" android:fillColor="#8FC1A9" android:strokeColor="#8FC1A9" android:strokeWidth="9.638" android:strokeLineJoin="round"/>
+                <path android:pathData="m261.3 491.84 35.684 11.218" android:fillColor="#8FC1A9" android:strokeColor="#8FC1A9" android:strokeWidth="9.638" android:strokeLineJoin="round"/>
+                <path android:pathData="m114.64 503.29 35.644-11.452" android:fillColor="#8FC1A9" android:strokeColor="#8FC1A9" android:strokeWidth="9.638" android:strokeLineJoin="round"/>
+                <path android:pathData="m150.72 422.82-36.186-11.34" android:fillColor="#8FC1A9" android:strokeColor="#8FC1A9" android:strokeWidth="9.638" android:strokeLineJoin="round"/>
+            </group>
+        </group>
+    </group>
+</vector>

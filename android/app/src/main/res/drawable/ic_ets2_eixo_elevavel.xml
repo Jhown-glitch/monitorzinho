@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone do pacote híbrido aprovado (v0.8.1); fonte e licença em docs/LICENCAS-ICONES.md. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="240"
+    android:viewportHeight="240">
+    <group android:translateX="15" android:translateY="15">
+        <group android:scaleX="0.89" android:scaleY="0.89">
+            <path android:pathData="M52.149,137.08a16.916,16.916 0 1 0 33.832,0a16.916,16.916 0 1 0 -33.832,0Z" android:strokeColor="#7FA8C9" android:strokeWidth="9"/>
+            <path android:pathData="M137.244,137.08a16.916,16.916 0 1 0 33.832,0a16.916,16.916 0 1 0 -33.832,0Z" android:strokeColor="#7FA8C9" android:strokeWidth="9"/>
+            <path android:pathData="m46.856 41.508c-4.0929 1e-6 -7.8434 2.3795-9.5879 6.082l-18.566 39.408v50.078h19.664c0-16.955 13.745-30.699 30.699-30.699h17.707v-64.869zm0 9h30.916v36.352h-49.057l16.695-35.434c0.2682-0.56923 0.81606-0.91797 1.4453-0.91797z" android:fillColor="#7FA8C9"/>
+            <path android:pathData="m69.065 97.377v9" android:fillColor="#7FA8C9"/>
+            <path android:pathData="m33.387 137.08v-9" android:fillColor="#7FA8C9"/>
+            <path android:pathData="m95.385 101.88h85.913" android:strokeColor="#7FA8C9" android:strokeWidth="9"/>
+        </group>
+    </group>
+    <path android:pathData="M142.0,186.0a44.0,44.0 0 1 0 88.0,0a44.0,44.0 0 1 0 -88.0,0Z" android:fillColor="#1C2733" android:strokeColor="#D8C58F" android:strokeWidth="7"/>
+    <path android:pathData="M186 162 L206 188 h-12 v22 h-16 v-22 h-12 z" android:fillColor="#D8C58F"/>
+</vector>

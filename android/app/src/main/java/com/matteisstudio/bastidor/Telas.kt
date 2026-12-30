@@ -27,47 +27,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Height
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Undo
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Videocam
@@ -75,8 +50,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -114,10 +87,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -595,24 +568,64 @@ private fun AbaAjustes(
         ) {
             Text("Esquecer pareamento deste aparelho")
         }
+        Spacer(Modifier.height(28.dp))
+        Text("Ícones e licenças", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Os ícones da Deck e dos botões do caminhão vêm de: " +
+                "Simple Icons (Spotify, Chrome e OBS Studio; CC0 1.0, " +
+                "as marcas pertencem aos donos), Material Symbols do " +
+                "Google (mídia e Explorador; Apache License 2.0) e " +
+                "símbolos ISO 2575/7000 do Wikimedia Commons " +
+                "(domínio público, exceto luz de posição, giroflex, " +
+                "freio do reboque e freio motor, CC BY-SA 3.0 — " +
+                "fontes: commons.wikimedia.org/wiki/File:" +
+                "A09_Position_lights.svg, A24_Beacon.svg, " +
+                "B19_Trailer_brake_control.svg e " +
+                "B16_Exhaust_gas_brake_control.svg). A lista completa " +
+                "fica em docs/LICENCAS-ICONES.md no repositório.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp
+        )
         Spacer(Modifier.height(16.dp))
     }
 }
 
 
-/** Ícone do atalho do Deck pelo id/nome; null mantém o emoji do agente. */
-private fun iconeDoAtalho(atalho: AtalhoDeck): androidx.compose.ui.graphics.vector.ImageVector? {
-    val chave = (atalho.id + " " + atalho.nome).lowercase()
+/**
+ * Ícone do atalho do Deck (pacote híbrido aprovado na v0.8.1:
+ * marcas oficiais e Material Symbols em res/drawable/ic_deck_*).
+ * Atalho personalizado sem correspondente mantém o emoji/texto
+ * que o agente mandou (null aqui).
+ */
+private fun iconeDoAtalho(atalho: AtalhoDeck): Int? {
+    // Ids da grade padrão primeiro: são o contrato com o agente.
+    when (atalho.id) {
+        "spotify" -> return R.drawable.ic_deck_spotify
+        "obs" -> return R.drawable.ic_deck_obs
+        "chrome" -> return R.drawable.ic_deck_chrome
+        "explorador" -> return R.drawable.ic_deck_explorador
+        "play-pausa" -> return R.drawable.ic_deck_play_pausa
+        "anterior" -> return R.drawable.ic_deck_anterior
+        "proxima" -> return R.drawable.ic_deck_proxima
+        "volume-menos" -> return R.drawable.ic_deck_volume_menos
+        "volume-mais" -> return R.drawable.ic_deck_volume_mais
+        "mudo" -> return R.drawable.ic_deck_mudo
+    }
+    // Atalho renomeado/personalizado: tenta pelo nome/ícone.
+    val chave = (atalho.id + " " + atalho.nome + " " + atalho.icone).lowercase()
     return when {
-        "spotify" in chave || "musica" in chave || "música" in chave -> Icons.Filled.MusicNote
-        "obs" in chave || "live" in chave || "stream" in chave -> Icons.Filled.Videocam
-        "chrome" in chave || "navegador" in chave || "web" in chave -> Icons.Filled.Language
-        "explorador" in chave || "pasta" in chave || "arquivo" in chave -> Icons.Filled.Folder
-        "volume" in chave || "som" in chave -> Icons.Filled.VolumeUp
-        "play" in chave || "pausa" in chave -> Icons.Filled.PlayArrow
-        "discord" in chave -> Icons.Filled.Forum
-        "jogo" in chave || "steam" in chave -> Icons.Filled.SportsEsports
-        "config" in chave -> Icons.Filled.Settings
+        "spotify" in chave -> R.drawable.ic_deck_spotify
+        "obs" in chave -> R.drawable.ic_deck_obs
+        "chrome" in chave -> R.drawable.ic_deck_chrome
+        "explorador" in chave || "pasta" in chave -> R.drawable.ic_deck_explorador
+        "volume-mais" in chave || "volume +" in chave -> R.drawable.ic_deck_volume_mais
+        "volume-menos" in chave || "volume −" in chave || "volume -" in chave ->
+            R.drawable.ic_deck_volume_menos
+        "mudo" in chave -> R.drawable.ic_deck_mudo
+        "anterior" in chave -> R.drawable.ic_deck_anterior
+        "proxima" in chave || "próxima" in chave -> R.drawable.ic_deck_proxima
+        "play" in chave || "pausa" in chave -> R.drawable.ic_deck_play_pausa
         else -> null
     }
 }
@@ -654,15 +667,17 @@ private fun AbaDeck(atalhos: List<AtalhoDeck>, aoAcionar: (AtalhoDeck) -> Unit) 
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Ícone Material pelo atalho (nível da maquete aprovada);
-                    // o emoji/texto do agente fica só como reserva.
+                    // Ícone do pacote híbrido aprovado; o emoji/texto
+                    // do agente fica só como reserva de atalho
+                    // personalizado. TintUnspecified preserva as
+                    // cores do desenho (Noite calma/significado).
                     val iconeDeck = iconeDoAtalho(atalho)
                     if (iconeDeck != null) {
                         Icon(
-                            iconeDeck,
+                            painterResource(iconeDeck),
                             contentDescription = null,
-                            tint = Paleta.Principal,
-                            modifier = Modifier.size(34.dp)
+                            tint = Color.Unspecified,
+                            modifier = Modifier.size(38.dp)
                         )
                     } else {
                         Text(
@@ -1131,7 +1146,7 @@ private fun AbaStreamer(
 private data class BotaoGamingInfo(
     val id: String,
     val rotulo: String,
-    val icone: ImageVector,
+    val icone: Int,
     val secao: String,
     val segurar: Boolean = false
 )
@@ -1157,66 +1172,66 @@ private val SECOES_GAMING = listOf(
 private val BOTOES_GAMING_PADRAO = listOf(
     // Chave e motor: elétrica, motor e o giro de chave completo
     // (sequência que o agente faz: elétrica, espera, motor).
-    BotaoGamingInfo("eletrica", "Elétrica", Icons.Filled.Bolt, "Chave e motor"),
-    BotaoGamingInfo("motor", "Motor", Icons.Filled.PowerSettingsNew, "Chave e motor"),
-    BotaoGamingInfo("giroChave", "Giro de chave", Icons.Filled.PlayArrow, "Chave e motor"),
+    BotaoGamingInfo("eletrica", "Elétrica", R.drawable.ic_ets2_eletrica, "Chave e motor"),
+    BotaoGamingInfo("motor", "Motor", R.drawable.ic_ets2_motor, "Chave e motor"),
+    BotaoGamingInfo("giroChave", "Giro de chave", R.drawable.ic_ets2_giro_chave, "Chave e motor"),
     // Luzes e setas
-    BotaoGamingInfo("piscaEsquerdo", "Seta esquerda", Icons.Filled.ArrowBack, "Luzes e setas"),
-    BotaoGamingInfo("piscaDireito", "Seta direita", Icons.Filled.ArrowForward, "Luzes e setas"),
-    BotaoGamingInfo("alerta", "Pisca-alerta", Icons.Filled.Warning, "Luzes e setas"),
-    BotaoGamingInfo("farol", "Farol", Icons.Filled.Lightbulb, "Luzes e setas"),
-    BotaoGamingInfo("luzAlta", "Luz alta", Icons.Filled.WbSunny, "Luzes e setas"),
-    BotaoGamingInfo("luzDesligada", "Luz desligada", Icons.Filled.DarkMode, "Luzes e setas"),
-    BotaoGamingInfo("luzPosicao", "Luz de posição", Icons.Filled.LightMode, "Luzes e setas"),
-    BotaoGamingInfo("luzFarolDireto", "Farol direto", Icons.Filled.Lightbulb, "Luzes e setas"),
-    BotaoGamingInfo("luzCabine", "Luz da cabine", Icons.Filled.Lightbulb, "Luzes e setas"),
-    BotaoGamingInfo("giroflex", "Giroflex", Icons.Filled.Warning, "Luzes e setas"),
-    BotaoGamingInfo("sinalLuz", "Sinal de luz", Icons.Filled.FlashOn, "Luzes e setas", segurar = true),
+    BotaoGamingInfo("piscaEsquerdo", "Seta esquerda", R.drawable.ic_ets2_pisca_esquerdo, "Luzes e setas"),
+    BotaoGamingInfo("piscaDireito", "Seta direita", R.drawable.ic_ets2_pisca_direito, "Luzes e setas"),
+    BotaoGamingInfo("alerta", "Pisca-alerta", R.drawable.ic_ets2_alerta, "Luzes e setas"),
+    BotaoGamingInfo("farol", "Farol", R.drawable.ic_ets2_farol, "Luzes e setas"),
+    BotaoGamingInfo("luzAlta", "Luz alta", R.drawable.ic_ets2_luz_alta, "Luzes e setas"),
+    BotaoGamingInfo("luzDesligada", "Luz desligada", R.drawable.ic_ets2_luz_desligada, "Luzes e setas"),
+    BotaoGamingInfo("luzPosicao", "Luz de posição", R.drawable.ic_ets2_luz_posicao, "Luzes e setas"),
+    BotaoGamingInfo("luzFarolDireto", "Farol direto", R.drawable.ic_ets2_luz_farol_direto, "Luzes e setas"),
+    BotaoGamingInfo("luzCabine", "Luz da cabine", R.drawable.ic_ets2_luz_cabine, "Luzes e setas"),
+    BotaoGamingInfo("giroflex", "Giroflex", R.drawable.ic_ets2_giroflex, "Luzes e setas"),
+    BotaoGamingInfo("sinalLuz", "Sinal de luz", R.drawable.ic_ets2_sinal_luz, "Luzes e setas", segurar = true),
     // Freios
-    BotaoGamingInfo("freioMotor", "Freio motor", Icons.Filled.Speed, "Freios"),
-    BotaoGamingInfo("freioMotorMais", "Freio motor +", Icons.Filled.Add, "Freios"),
-    BotaoGamingInfo("freioMotorMenos", "Freio motor −", Icons.Filled.Remove, "Freios"),
-    BotaoGamingInfo("retarderMais", "Retarder +", Icons.Filled.Add, "Freios"),
-    BotaoGamingInfo("retarderMenos", "Retarder −", Icons.Filled.Remove, "Freios"),
-    BotaoGamingInfo("retarderAutomatico", "Retarder automático", Icons.Filled.Speed, "Freios"),
-    BotaoGamingInfo("freioReboque", "Freio do reboque", Icons.Filled.Speed, "Freios", segurar = true),
-    BotaoGamingInfo("freioEstacionamento", "Freio de mão", Icons.Filled.LocalParking, "Freios"),
+    BotaoGamingInfo("freioMotor", "Freio motor", R.drawable.ic_ets2_freio_motor, "Freios"),
+    BotaoGamingInfo("freioMotorMais", "Freio motor +", R.drawable.ic_ets2_freio_motor_mais, "Freios"),
+    BotaoGamingInfo("freioMotorMenos", "Freio motor −", R.drawable.ic_ets2_freio_motor_menos, "Freios"),
+    BotaoGamingInfo("retarderMais", "Retarder +", R.drawable.ic_ets2_retarder_mais, "Freios"),
+    BotaoGamingInfo("retarderMenos", "Retarder −", R.drawable.ic_ets2_retarder_menos, "Freios"),
+    BotaoGamingInfo("retarderAutomatico", "Retarder automático", R.drawable.ic_ets2_retarder_automatico, "Freios"),
+    BotaoGamingInfo("freioReboque", "Freio do reboque", R.drawable.ic_ets2_freio_reboque, "Freios", segurar = true),
+    BotaoGamingInfo("freioEstacionamento", "Freio de mão", R.drawable.ic_ets2_freio_estacionamento, "Freios"),
     // Suspensão e eixos
-    BotaoGamingInfo("eixoElevavel", "Eixo elevável", Icons.Filled.Height, "Suspensão e eixos"),
-    BotaoGamingInfo("eixoReboque", "Eixo do reboque", Icons.Filled.Height, "Suspensão e eixos"),
-    BotaoGamingInfo("diferencial", "Diferencial", Icons.Filled.Tune, "Suspensão e eixos"),
-    BotaoGamingInfo("modoPotencia", "Modo potência", Icons.Filled.Bolt, "Suspensão e eixos"),
-    BotaoGamingInfo("suspDianteiraSobe", "Susp. dianteira ↑", Icons.Filled.ArrowUpward, "Suspensão e eixos", segurar = true),
-    BotaoGamingInfo("suspDianteiraDesce", "Susp. dianteira ↓", Icons.Filled.ArrowDownward, "Suspensão e eixos", segurar = true),
-    BotaoGamingInfo("suspTraseiraSobe", "Susp. traseira ↑", Icons.Filled.ArrowUpward, "Suspensão e eixos", segurar = true),
-    BotaoGamingInfo("suspTraseiraDesce", "Susp. traseira ↓", Icons.Filled.ArrowDownward, "Suspensão e eixos", segurar = true),
-    BotaoGamingInfo("suspensaoReset", "Suspensão reset", Icons.Filled.Replay, "Suspensão e eixos"),
-    BotaoGamingInfo("suspReboqueSobe", "Susp. reboque ↑", Icons.Filled.ArrowUpward, "Suspensão e eixos", segurar = true),
-    BotaoGamingInfo("suspReboqueDesce", "Susp. reboque ↓", Icons.Filled.ArrowDownward, "Suspensão e eixos", segurar = true),
-    BotaoGamingInfo("deslizarEixoFrente", "Deslizar eixo →", Icons.Filled.ArrowForward, "Suspensão e eixos", segurar = true),
-    BotaoGamingInfo("deslizarEixoTras", "Deslizar eixo ←", Icons.Filled.ArrowBack, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("eixoElevavel", "Eixo elevável", R.drawable.ic_ets2_eixo_elevavel, "Suspensão e eixos"),
+    BotaoGamingInfo("eixoReboque", "Eixo do reboque", R.drawable.ic_ets2_eixo_reboque, "Suspensão e eixos"),
+    BotaoGamingInfo("diferencial", "Diferencial", R.drawable.ic_ets2_diferencial, "Suspensão e eixos"),
+    BotaoGamingInfo("modoPotencia", "Modo potência", R.drawable.ic_ets2_modo_potencia, "Suspensão e eixos"),
+    BotaoGamingInfo("suspDianteiraSobe", "Susp. dianteira ↑", R.drawable.ic_ets2_susp_dianteira_sobe, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("suspDianteiraDesce", "Susp. dianteira ↓", R.drawable.ic_ets2_susp_dianteira_desce, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("suspTraseiraSobe", "Susp. traseira ↑", R.drawable.ic_ets2_susp_traseira_sobe, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("suspTraseiraDesce", "Susp. traseira ↓", R.drawable.ic_ets2_susp_traseira_desce, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("suspensaoReset", "Suspensão reset", R.drawable.ic_ets2_suspensao_reset, "Suspensão e eixos"),
+    BotaoGamingInfo("suspReboqueSobe", "Susp. reboque ↑", R.drawable.ic_ets2_susp_reboque_sobe, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("suspReboqueDesce", "Susp. reboque ↓", R.drawable.ic_ets2_susp_reboque_desce, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("deslizarEixoFrente", "Deslizar eixo →", R.drawable.ic_ets2_deslizar_eixo_frente, "Suspensão e eixos", segurar = true),
+    BotaoGamingInfo("deslizarEixoTras", "Deslizar eixo ←", R.drawable.ic_ets2_deslizar_eixo_tras, "Suspensão e eixos", segurar = true),
     // Cruzeiro (pilotoAutomatico é o id antigo do cruzeiro)
-    BotaoGamingInfo("pilotoAutomatico", "Cruzeiro", Icons.Filled.Navigation, "Cruzeiro"),
-    BotaoGamingInfo("cruzeiroMais", "Cruzeiro +", Icons.Filled.Add, "Cruzeiro"),
-    BotaoGamingInfo("cruzeiroMenos", "Cruzeiro −", Icons.Filled.Remove, "Cruzeiro"),
-    BotaoGamingInfo("cruzeiroRetoma", "Cruzeiro retoma", Icons.Filled.Replay, "Cruzeiro"),
-    BotaoGamingInfo("cruzeiroAdaptativo", "Cruzeiro adaptativo", Icons.Filled.Navigation, "Cruzeiro"),
-    BotaoGamingInfo("assistenteFaixa", "Assistente de faixa", Icons.Filled.Navigation, "Cruzeiro"),
+    BotaoGamingInfo("pilotoAutomatico", "Cruzeiro", R.drawable.ic_ets2_piloto_automatico, "Cruzeiro"),
+    BotaoGamingInfo("cruzeiroMais", "Cruzeiro +", R.drawable.ic_ets2_cruzeiro_mais, "Cruzeiro"),
+    BotaoGamingInfo("cruzeiroMenos", "Cruzeiro −", R.drawable.ic_ets2_cruzeiro_menos, "Cruzeiro"),
+    BotaoGamingInfo("cruzeiroRetoma", "Cruzeiro retoma", R.drawable.ic_ets2_cruzeiro_retoma, "Cruzeiro"),
+    BotaoGamingInfo("cruzeiroAdaptativo", "Cruzeiro adaptativo", R.drawable.ic_ets2_cruzeiro_adaptativo, "Cruzeiro"),
+    BotaoGamingInfo("assistenteFaixa", "Assistente de faixa", R.drawable.ic_ets2_assistente_faixa, "Cruzeiro"),
     // Cabine
-    BotaoGamingInfo("buzina", "Buzina", Icons.Filled.VolumeUp, "Cabine", segurar = true),
-    BotaoGamingInfo("buzinaAr", "Buzina a ar", Icons.Filled.Campaign, "Cabine", segurar = true),
-    BotaoGamingInfo("engatar", "Engatar", Icons.Filled.Link, "Cabine"),
-    BotaoGamingInfo("limpador", "Limpador", Icons.Filled.Opacity, "Cabine"),
-    BotaoGamingInfo("limpadorAtras", "Limpador atrás", Icons.Filled.Undo, "Cabine"),
-    BotaoGamingInfo("janelaEsquerdaAbre", "Janela esq. abre", Icons.Filled.ArrowUpward, "Cabine", segurar = true),
-    BotaoGamingInfo("janelaEsquerdaFecha", "Janela esq. fecha", Icons.Filled.ArrowDownward, "Cabine", segurar = true),
-    BotaoGamingInfo("janelaDireitaAbre", "Janela dir. abre", Icons.Filled.ArrowUpward, "Cabine", segurar = true),
-    BotaoGamingInfo("janelaDireitaFecha", "Janela dir. fecha", Icons.Filled.ArrowDownward, "Cabine", segurar = true),
-    BotaoGamingInfo("persianaEsquerdaSobe", "Persiana esq. ↑", Icons.Filled.ArrowUpward, "Cabine", segurar = true),
-    BotaoGamingInfo("persianaEsquerdaDesce", "Persiana esq. ↓", Icons.Filled.ArrowDownward, "Cabine", segurar = true),
-    BotaoGamingInfo("persianaDireitaSobe", "Persiana dir. ↑", Icons.Filled.ArrowUpward, "Cabine", segurar = true),
-    BotaoGamingInfo("persianaDireitaDesce", "Persiana dir. ↓", Icons.Filled.ArrowDownward, "Cabine", segurar = true),
-    BotaoGamingInfo("portas", "Portas", Icons.Filled.Lock, "Cabine")
+    BotaoGamingInfo("buzina", "Buzina", R.drawable.ic_ets2_buzina, "Cabine", segurar = true),
+    BotaoGamingInfo("buzinaAr", "Buzina a ar", R.drawable.ic_ets2_buzina_ar, "Cabine", segurar = true),
+    BotaoGamingInfo("engatar", "Engatar", R.drawable.ic_ets2_engatar, "Cabine"),
+    BotaoGamingInfo("limpador", "Limpador", R.drawable.ic_ets2_limpador, "Cabine"),
+    BotaoGamingInfo("limpadorAtras", "Limpador atrás", R.drawable.ic_ets2_limpador_atras, "Cabine"),
+    BotaoGamingInfo("janelaEsquerdaAbre", "Janela esq. abre", R.drawable.ic_ets2_janela_esquerda_abre, "Cabine", segurar = true),
+    BotaoGamingInfo("janelaEsquerdaFecha", "Janela esq. fecha", R.drawable.ic_ets2_janela_esquerda_fecha, "Cabine", segurar = true),
+    BotaoGamingInfo("janelaDireitaAbre", "Janela dir. abre", R.drawable.ic_ets2_janela_direita_abre, "Cabine", segurar = true),
+    BotaoGamingInfo("janelaDireitaFecha", "Janela dir. fecha", R.drawable.ic_ets2_janela_direita_fecha, "Cabine", segurar = true),
+    BotaoGamingInfo("persianaEsquerdaSobe", "Persiana esq. ↑", R.drawable.ic_ets2_persiana_esquerda_sobe, "Cabine", segurar = true),
+    BotaoGamingInfo("persianaEsquerdaDesce", "Persiana esq. ↓", R.drawable.ic_ets2_persiana_esquerda_desce, "Cabine", segurar = true),
+    BotaoGamingInfo("persianaDireitaSobe", "Persiana dir. ↑", R.drawable.ic_ets2_persiana_direita_sobe, "Cabine", segurar = true),
+    BotaoGamingInfo("persianaDireitaDesce", "Persiana dir. ↓", R.drawable.ic_ets2_persiana_direita_desce, "Cabine", segurar = true),
+    BotaoGamingInfo("portas", "Portas", R.drawable.ic_ets2_portas, "Cabine")
 )
 
 /**
@@ -1581,10 +1596,14 @@ private fun AbaGaming(
                                 verticalArrangement = Arrangement.Center,
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
+                                // Símbolo real de painel (pacote
+                                // híbrido); cores do desenho
+                                // preservadas, sem tint por cima.
                                 Icon(
-                                    botao.icone,
+                                    painterResource(botao.icone),
                                     contentDescription = null,
-                                    modifier = Modifier.size(30.dp)
+                                    tint = Color.Unspecified,
+                                    modifier = Modifier.size(34.dp)
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
