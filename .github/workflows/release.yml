@@ -104,11 +104,11 @@ jobs:
           java-version: "17"
 
       # O SDK já vem no runner (mesma lição do workflow android.yml).
-      # Gradle 8.13: exigido pelo AGP 8.13.
-      - name: Instalar o Gradle 8.13
+      # Gradle 9.6.0: exigido pelo AGP 9.5.3 (Gradle >= 9.6.0).
+      - name: Instalar o Gradle 9.6.0
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.6.0"
 
       - name: Compilar o APK com a versão da tag
         shell: bash
